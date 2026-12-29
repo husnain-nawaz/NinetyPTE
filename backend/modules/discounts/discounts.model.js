@@ -5,6 +5,8 @@ import { ensureTables } from '../../database/schema.js';
 import { MAX_COMMERCE_INTEGER, readCommerceRecordId } from '../../shared/commerceRecords.js';
 import { DISCOUNT_AUDIENCES, DEFAULT_NEW_USER_DAYS, MAX_NEW_USER_DAYS, MAX_SELECTED_DISCOUNT_USERS } from '../../shared/discountAudience.js';
 import { isPortalRestricted } from '../../shared/accountAccess.js';
+import { accountKeyFromNumber, accountNumberFor } from '../../shared/accountNumber.js';
+import { loadAccountNumbers, loadActiveAccountNumbers } from '../auth/accountNumbers.model.js';
 import { SYSTEM_DISCOUNTS, SYSTEM_DISCOUNT_CODE_PREFIX, SYSTEM_OFFER_WINDOW_DAYS } from '../../shared/systemDiscounts.js';
 import { discountStatus } from './discountStatus.js';
 
@@ -49,7 +51,7 @@ export function readDiscountDate(value, label) {
   throw couponError(`Choose a valid ${label} date and time.`);
 }
 
-function readAudienceFields(audience, newUserDays, eligibleUserIds) {
+function readAudienceFields(audience, newUserDays, eligibleUserIds, eligibleAccountNumbers) {
   if (audience === undefined) return {};
   if (typeof audience !== 'string' || !Object.hasOwn(DISCOUNT_AUDIENCES, audience)) {
     throw couponError('Choose a valid discount audience.');
@@ -63,6 +65,14 @@ function readAudienceFields(audience, newUserDays, eligibleUserIds) {
     fields.new_user_days = days;
   }
   if (audience === 'selected_users') {
+    if (eligibleAccountNumbers !== undefined) {
+      if (!Array.isArray(eligibleAccountNumbers) || !eligibleAccountNumbers.length || eligibleAccountNumbers.length > MAX_SELECTED_DISCOUNT_USERS ||
+          eligibleAccountNumbers.some(number => !accountKeyFromNumber(number))) {
+        throw couponError(`Enter up to ${MAX_SELECTED_DISCOUNT_USERS} valid account numbers.`);
+      }
+      fields.eligible_user_ids = [...new Set(eligibleAccountNumbers.map(number => String(number).trim().replace(/^#/, '')))].sort();
+      return fields;
+    }
     if (!Array.isArray(eligibleUserIds) || !eligibleUserIds.length || eligibleUserIds.length > MAX_SELECTED_DISCOUNT_USERS) {
       throw couponError(`Enter up to ${MAX_SELECTED_DISCOUNT_USERS} eligible account IDs.`);
     }
@@ -73,9 +83,33 @@ function readAudienceFields(audience, newUserDays, eligibleUserIds) {
   return fields;
 }
 
+export async function resolveEligibleAccountNumbers(targets = []) {
+  const legacyIds = targets.filter(readCommerceRecordId);
+  const numbers = await loadAccountNumbers(legacyIds);
+  return [...new Set(targets.map(target => accountKeyFromNumber(target) ? String(target) :
+    numbers.get(Number(target)) ?? accountNumberFor({ id: target })).filter(Boolean))];
+}
+
+async function validateEligibleAccountNumbers(targets, previousTargets) {
+  const active = await loadActiveAccountNumbers(targets);
+  if (targets.every(number => active.has(number))) return;
+  const previous = new Set(await resolveEligibleAccountNumbers(previousTargets));
+  if (targets.some(number => !active.has(number) && !previous.has(number))) {
+    throw couponError('One or more account numbers do not belong to active accounts.');
+  }
+}
+
+async function selectedAudienceIncludes(coupon, account) {
+  if (!account) return false;
+  const targets = coupon.eligible_user_ids ?? [];
+  if (targets.includes(account.id) || targets.includes(account.accountNumber)) return true;
+  return Boolean(account.accountNumber && (await resolveEligibleAccountNumbers(targets)).includes(account.accountNumber));
+}
+
 export async function saveAdminCoupon(payload, id = null) {
   const { code, discountType, discountValue, maxUses = null, maxUsesPerUser, startsAt, expiresAt = null } = payload ?? {};
-  const audienceFields = readAudienceFields(payload?.audience, payload?.newUserDays, payload?.eligibleUserIds);
+  const audienceFields = readAudienceFields(payload?.audience, payload?.newUserDays, payload?.eligibleUserIds, payload?.eligibleAccountNumbers);
+  const selectedNumbers = payload?.eligibleAccountNumbers !== undefined ? audienceFields.eligible_user_ids : null;
   const normalizedCode = typeof code === 'string' ? code.trim().toUpperCase() : '';
   const amount = typeof discountValue === 'number' || typeof discountValue === 'string' ? String(discountValue) : '';
   const expiry = readDiscountDate(expiresAt, 'expiry');
@@ -111,6 +145,7 @@ export async function saveAdminCoupon(payload, id = null) {
       const existing = await coupons.findOne({ where, lock: { mode: 'pessimistic_write' } });
       if (!existing) throw couponError('Discount code not found.', 404);
       if (existing.system_key) throw couponError('Built-in offer settings are read-only.', 409);
+      if (selectedNumbers) await validateEligibleAccountNumbers(selectedNumbers, existing.eligible_user_ids ?? []);
       const effectiveStart = startsAt === undefined ? existing.starts_at : starts;
       if (effectiveStart && expiry && effectiveStart >= expiry) throw couponError('Expiry must be later than the start date.');
       await coupons.update(where, fields);
@@ -118,6 +153,7 @@ export async function saveAdminCoupon(payload, id = null) {
     });
   }
   if (starts && expiry && starts >= expiry) throw couponError('Expiry must be later than the start date.');
+  if (selectedNumbers) await validateEligibleAccountNumbers(selectedNumbers);
   try {
     const result = await source.getRepository('promo_coupons').insert({ code: normalizedCode, ...fields, is_active: 0, is_draft: 1 });
     return { id: result.identifiers[0].id };
@@ -189,7 +225,7 @@ export async function assertDiscountAccountEligibility(coupon, account, manager,
   if (!account || isPortalRestricted(account, 'student') || !Object.hasOwn(DISCOUNT_AUDIENCES, audience)) {
     throw couponError('This account is not eligible for the discount.', 403);
   }
-  if (audience === 'selected_users' && !coupon.eligible_user_ids?.includes(account.id)) {
+  if (audience === 'selected_users' && !await selectedAudienceIncludes(coupon, account)) {
     throw couponError('This code is only available to selected accounts.', 403);
   }
   const ledger = manager.getRepository('discount_redemptions');
@@ -218,7 +254,7 @@ export async function validatePromoCoupon(code, account) {
   const source = await getDiscountSource();
   const coupon = await source.getRepository('promo_coupons').findOneBy({ code: normalized, trashed_at: IsNull() });
   if (!coupon || coupon.system_key || discountStatus(coupon) !== 'Available') throw couponError('This discount code is unavailable.', 404);
-  if (coupon.audience === 'selected_users' && !coupon.eligible_user_ids?.includes(account?.id)) {
+  if (coupon.audience === 'selected_users' && !await selectedAudienceIncludes(coupon, account)) {
     throw couponError('This discount code is unavailable.', 404);
   }
   await assertDiscountAccountEligibility(coupon, account, source.manager);

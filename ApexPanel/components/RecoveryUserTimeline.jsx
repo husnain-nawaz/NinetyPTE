@@ -1,4 +1,5 @@
 import { useId, useState } from 'react';
+import { formatAccountNumber } from '../../backend/shared/accountNumber.js';
 import { Check, ChevronDown, ChevronLeft, ChevronRight, Clock3, FolderLock, History, Info, LifeBuoy, RotateCcw, Trash2, UserRound, X } from 'lucide-react';
 import { ListRowsSkeleton } from '../../frontend/src/components/common/LoadingSkeleton';
 import { formatUtcTimestamp } from './adminCalendarDates';
@@ -36,8 +37,8 @@ function TimelineEntry({ item }) {
       </header>
       <div className="mt-1 flex flex-wrap gap-x-3 gap-y-1 text-xs text-slate-600 dark:text-zinc-400">
         <span>{request ? `Request #${item.resetId}` : `${action} #${item.resetId}`}</span>
-        {item.userId && <span>Account #{item.userId}</span>}
-        {item.actorId > 0 && <span>{item.actorName || (request ? 'Student account' : `Staff #${item.actorId}`)}</span>}
+        {item.accountNumber && <span>Account {formatAccountNumber(item.accountNumber)}</span>}
+        {item.actorId > 0 && <span>{item.actorName || (request ? 'Student account' : item.actorAccountNumber ? `Staff ${formatAccountNumber(item.actorAccountNumber)}` : 'Staff account')}</span>}
         {item.caseId > 0 && <span>Support case #{item.caseId}</span>}
       </div>
       {request && <p className="mt-1 text-xs text-slate-600 dark:text-zinc-400">
@@ -101,7 +102,7 @@ function ResetRecord({ item }) {
     </header>
     <dl className="grid gap-2.5 sm:grid-cols-2">
       <DetailField label="Requested by">{item.requesterName || (item.userId ? 'Student account' : 'Profile data purged')}
-        {item.userId && <span className="block text-xs font-normal text-slate-600 dark:text-zinc-400">Account #{item.userId}</span>}
+        {item.accountNumber && <span className="block text-xs font-normal text-slate-600 dark:text-zinc-400">Account {formatAccountNumber(item.accountNumber)}</span>}
       </DetailField>
       {item.requesterEmail && <DetailField label="Account email at request">{item.requesterEmail}</DetailField>}
       <DateField label="Requested" value={item.requestedAt} />
@@ -155,8 +156,8 @@ export default function RecoveryUserTimeline({ row, onClose }) {
       <div className="min-w-0">
         <p className="break-words text-sm font-bold">{account.name}</p>
         <p className="break-all text-xs text-slate-600 dark:text-zinc-400">{account.email}</p>
-        {account.currentUserId && <p className="mt-1 text-xs text-slate-600 dark:text-zinc-400">
-          {account.currentUserId === account.userId ? 'Account' : 'Current account'} #{account.currentUserId}
+        {account.accountNumber && <p className="mt-1 text-xs text-slate-600 dark:text-zinc-400">
+          Account {formatAccountNumber(account.accountNumber)}
         </p>}
       </div>
     </div>

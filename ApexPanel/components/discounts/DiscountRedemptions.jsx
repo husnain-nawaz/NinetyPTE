@@ -1,6 +1,7 @@
 import { useRef, useState } from 'react';
 import { ArrowUpRight, CalendarDays, History, Plus, RefreshCw, Search, Undo2 } from 'lucide-react';
 import { Link } from 'react-router-dom';
+import { accountKeyFromNumber, formatAccountNumber } from '../../../backend/shared/accountNumber.js';
 import { MAX_COMMERCE_INTEGER } from '../../../backend/shared/commerceRecords';
 import { TableRowsSkeleton } from '../../../frontend/src/components/common/LoadingSkeleton';
 import AccountConfirmationDialog from '../AccountConfirmationDialog';
@@ -19,7 +20,7 @@ import {
 const sourceLabel = { paid_payment: 'Paid transaction', external: 'External receipt' };
 
 export function RecordRedemptionForm({ coupon, promotions, onCancel, onSaved }) {
-  const [draft, setDraft] = useState({ source: 'paid_payment', userId: '', paymentId: '', orderId: '', reference: '', promotionId: '', redeemedAt: '', amountSaved: '', currency: 'PKR' });
+  const [draft, setDraft] = useState({ source: 'paid_payment', accountNumber: '', paymentId: '', orderId: '', reference: '', promotionId: '', redeemedAt: '', amountSaved: '', currency: 'PKR' });
   const [confirming, setConfirming] = useState(false);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
@@ -47,6 +48,11 @@ export function RecordRedemptionForm({ coupon, promotions, onCancel, onSaved }) 
 
   return <form aria-label="Record a confirmed redemption" className={`${discountCard} space-y-4 p-4 sm:p-5`} onSubmit={(event) => {
     event.preventDefault();
+    if (!accountKeyFromNumber(draft.accountNumber)) {
+      setError('Enter a valid 12-digit account number.');
+      return;
+    }
+    setError('');
     if (!saving) setConfirming(true);
   }}>
     <div>
@@ -59,9 +65,9 @@ export function RecordRedemptionForm({ coupon, promotions, onCancel, onSaved }) 
           {Object.entries(sourceLabel).map(([id, label]) => <option key={id} value={id}>{label}</option>)}
         </select>
       </label>
-      <label className={labelClass}>User ID
-        <input className={fieldClass} type="number" required min="1" max={MAX_COMMERCE_INTEGER} step="1" value={draft.userId}
-          onChange={(event) => update('userId', event.target.value)} />
+      <label className={labelClass}>Account number
+        <input className={fieldClass} inputMode="numeric" required maxLength={13} value={draft.accountNumber}
+          onChange={(event) => update('accountNumber', event.target.value)} />
       </label>
       {paid ? <label className={labelClass}>Paid transaction ID
         <input className={fieldClass} type="number" required min="1" max={MAX_COMMERCE_INTEGER} step="1" value={draft.paymentId}
@@ -97,7 +103,7 @@ export function RecordRedemptionForm({ coupon, promotions, onCancel, onSaved }) 
       <button type="button" className={discountButton} disabled={saving} onClick={onCancel}>Cancel</button>
     </div>
     {confirming && <AccountConfirmationDialog title="Confirm discount redemption?"
-      description={`${system ? 'This built-in offer' : coupon.code} will count as used by user #${draft.userId}${attribution ? ` through ${attribution.name}` : ''}.`}
+      description={`${system ? 'This built-in offer' : coupon.code} will count as used by account ${formatAccountNumber(draft.accountNumber.trim().replace(/^#/, ''))}${attribution ? ` through ${attribution.name}` : ''}.`}
       confirmLabel="Record redemption" onCancel={() => setConfirming(false)} onConfirm={record} />}
   </form>;
 }
@@ -140,14 +146,15 @@ function VoidRedemptionForm({ redemption, onCancel, onSaved }) {
 }
 
 function RedemptionPerson({ row, canSeeUsers, canSeeUserBilling, canSeeDeleted }) {
-  const name = row.account?.name || `User #${row.user_id}`;
+  const accountNumber = formatAccountNumber(row.accountNumber);
+  const name = row.account?.name || (accountNumber ? `Account ${accountNumber}` : 'Account unavailable');
   return <>
     {canSeeUsers && row.account && (!row.account.deletedAt || canSeeDeleted)
-      ? <Link to={`?view=users&account=${row.user_id}${canSeeUserBilling ? `&tab=billing&section=discount-redemptions&record=${row.id}` : ''}`}
+      ? <Link to={`?view=users&account=${row.account.deletedAt ? row.user_id : row.accountNumber || row.user_id}${canSeeUserBilling ? `&tab=billing&section=discount-redemptions&record=${row.id}` : ''}`}
         className="inline-flex items-center gap-1 break-words font-semibold text-theme-primary hover:underline dark:text-theme-dark-accent">
         {name}<ArrowUpRight aria-hidden="true" className="size-3.5 shrink-0" />
       </Link> : <span className="break-words font-semibold">{name}</span>}
-    {row.account && <p className={`mt-0.5 break-all ${discountMuted}`}>#{row.user_id} · {row.account.email}</p>}
+    {row.account && <p className={`mt-0.5 break-all ${discountMuted}`}>{accountNumber && `${accountNumber} · `}{row.account.email}</p>}
   </>;
 }
 
@@ -178,7 +185,7 @@ export default function DiscountRedemptions({ couponId, promotions = [], initial
       }}>
         <label className="relative min-w-0 basis-40 flex-1">
           <Search aria-hidden="true" className="pointer-events-none absolute top-2.5 left-3 hidden size-4 text-slate-500 sm:block" />
-          <input type="search" aria-label="Find redemption by code, user ID, or reference" placeholder="Code, #user ID, or reference"
+          <input type="search" aria-label="Find redemption by code, account number, or reference" placeholder="Code, account #, or reference"
             className={`${discountInput} w-full max-sm:h-11 sm:pl-9`} maxLength={120} value={search} onChange={(event) => setSearch(event.target.value)} />
         </label>
         <button type="submit" title="Search" className={discountIconButton}>

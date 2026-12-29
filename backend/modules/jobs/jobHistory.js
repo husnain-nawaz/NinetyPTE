@@ -1,16 +1,17 @@
 import { In } from 'typeorm';
 import { getDataSource } from '../../config/database.js';
+import { accountNumberFor } from '../../shared/accountNumber.js';
 import { User } from '../auth/user.entity.js';
 
 export const JOB_REASON_SEPARATOR = '\n\nReason from the recruitment team\n';
 const pageSize = 20;
 
-export async function loadJobActorNames(ids) {
+export async function loadJobActors(ids) {
   const actorIds = [...new Set(ids.map(Number))].filter((id) => id > 0);
   if (!actorIds.length) return new Map();
   const source = await getDataSource('auth');
-  const accounts = await source.getRepository(User).find({ where: { id: In(actorIds) }, select: { id: true, name: true } });
-  return new Map(accounts.map(({ id, name }) => [id, name]));
+  const accounts = await source.getRepository(User).find({ where: { id: In(actorIds) }, select: { id: true, name: true, accountNumberKey: true } });
+  return new Map(accounts.map(account => [account.id, { name: account.name, accountNumber: accountNumberFor(account) }]));
 }
 
 export function recordJobHistory(manager, jobId, notice, { editorId, editorName, reason } = {}, createdAt = new Date()) {
@@ -42,7 +43,7 @@ export async function readJobHistory(source, jobId, page, noticeTitles) {
     LIMIT ? OFFSET ?
   `, [jobId, jobId, noticeTitles, JOB_REASON_SEPARATOR, pageSize + 1, (page - 1) * pageSize]);
   const entries = rows.slice(0, pageSize);
-  const names = await loadJobActorNames(entries.filter(({ actorName }) => !actorName).map(({ actorId }) => actorId));
+  const actors = await loadJobActors(entries.map(({ actorId }) => actorId));
   return {
     hasMore: rows.length > pageSize,
     items: entries.map(({ id, legacy, actorId, actorName, title, message, reason, createdAt }) => {
@@ -53,7 +54,9 @@ export async function readJobHistory(source, jobId, page, noticeTitles) {
           message = message.slice(0, separator);
         }
       }
-      return { id: `${legacy}-${id}`, actorId, actorName: actorName || names.get(Number(actorId)) || null, title, message, reason, createdAt };
+      const actor = actors.get(Number(actorId));
+      return { id: `${legacy}-${id}`, actorId, actorName: actorName || actor?.name || null,
+        actorAccountNumber: actor?.accountNumber ?? null, title, message, reason, createdAt };
     }),
   };
 }

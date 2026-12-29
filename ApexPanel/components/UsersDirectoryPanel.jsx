@@ -1,4 +1,5 @@
 import { ApexPanelPageHeading } from './ApexPanelPagePin';
+import { formatAccountNumber } from '../../backend/shared/accountNumber.js';
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Link, useLocation, useSearchParams } from 'react-router-dom';
 import {
@@ -263,8 +264,8 @@ export default function UsersDirectoryPanel({ darkMode, canManageRoles, canSeeBi
             <Search aria-hidden="true" className="absolute left-3 top-1/2 size-4 -translate-y-1/2 text-slate-400" />
             <input
               type="search"
-              aria-label="Search users by name, email, phone, or user ID"
-              placeholder="Name, email, phone, or #user ID"
+              aria-label="Search users by name, email, phone, or account number"
+              placeholder="Name, email, phone, or account #"
               value={filters.search}
               maxLength={120}
               onChange={(event) => changeFilters({ search: event.target.value })}
@@ -397,7 +398,7 @@ export default function UsersDirectoryPanel({ darkMode, canManageRoles, canSeeBi
                   const activity = deleted ? formatDateTime(account.moderation?.deletedAt)
                     : account.learning ? formatDateTime(account.learning.lastActivityAt) : 'Unavailable';
                   const profileParams = new URLSearchParams(searchParams);
-                  profileParams.set('account', String(account.id));
+                  profileParams.set('account', String(deleted ? account.id : account.accountNumber || account.id));
                   profileParams.delete('tab');
                   return (
                     <tr
@@ -417,7 +418,7 @@ export default function UsersDirectoryPanel({ darkMode, canManageRoles, canSeeBi
                             </div>
                             <div className="mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-1">
                               <UserRoleBadge role={account.role} isStaff={account.isStaff} />
-                              <span className="text-[11px] text-slate-500 dark:text-zinc-400">#{account.id}</span>
+                              <span className="text-[11px] text-slate-500 dark:text-zinc-400">{formatAccountNumber(account.accountNumber)}</span>
                               <span className="text-[11px] font-medium @xl:hidden">{track}</span>
                               {showPlan && <span className="@xl:hidden"><PlanBadge plan={account.plan} /></span>}
                             </div>

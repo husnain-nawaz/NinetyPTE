@@ -1,4 +1,5 @@
 import { useEffect, useId, useRef, useState } from 'react';
+import { formatAccountNumber } from '../../backend/shared/accountNumber.js';
 import { CyanBarsLoader } from '../../PTEDashboard/shared/CyanBarsLoader';
 import { Camera, CheckCircle2, Eye, EyeOff, KeyRound, LockKeyhole, ShieldCheck } from 'lucide-react';
 import { fetchApexPanelProfile, saveApexPanelProfile, updateApexPanelPassword } from '../../frontend/src/utils/auth';
@@ -264,7 +265,7 @@ function ProfileDetails({ initialProfile }) {
             </dd>
           </div>
           {[
-            ['Account ID', `#${user.id}`],
+            ['Account number', formatAccountNumber(user.accountNumber) || '—'],
             ['Sign-in method', SIGN_IN_METHODS[user.authProvider] || 'Unavailable'],
             ['Last sign-in', dateLabel(user.lastLoginAt)],
             ['Member since', dateLabel(user.createdAt)],

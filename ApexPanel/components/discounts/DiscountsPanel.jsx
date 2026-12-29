@@ -242,7 +242,7 @@ function CouponDetails({ data, params, access, onEdit, onArchive, onStatus, onCh
             <dt className={discountMuted}>Eligible accounts</dt>
             <dd className="mt-1 text-sm font-bold">{coupon.system_key === 'renewal' ? 'Customers with an expired paid plan' : DISCOUNT_AUDIENCES[coupon.audience] ?? DISCOUNT_AUDIENCES.everyone}</dd>
             {coupon.audience === 'new_users' && <dd className={discountMuted}>Within {coupon.new_user_days} days of sign-up</dd>}
-            {coupon.audience === 'selected_users' && <dd className={`break-words ${discountMuted}`}>{coupon.eligible_user_ids?.map((id) => `#${id}`).join(', ')}</dd>}
+            {coupon.audience === 'selected_users' && <dd className={`break-words ${discountMuted}`}>{coupon.eligibleAccountNumbers?.map((number) => `#${number}`).join(', ')}</dd>}
           </div>
           <div className="rounded-xl bg-slate-50 p-3 dark:bg-zinc-900"><dt className={discountMuted}>Total usage limit</dt><dd className="mt-1"><UsageMeter used={coupon.used_count} limit={coupon.max_uses} /></dd></div>
           <div className="rounded-xl bg-slate-50 p-3 dark:bg-zinc-900"><dt className={discountMuted}>Per-user limit</dt><dd className="mt-1 text-sm font-bold">{coupon.system_key === 'renewal' ? 'Once per expired plan' : coupon.max_uses_per_user ?? 'Unlimited'}</dd><dd className={`mt-1 ${discountMuted}`}>{summary.users} tracked {summary.users === 1 ? 'user' : 'users'}</dd></div>

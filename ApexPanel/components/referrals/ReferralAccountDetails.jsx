@@ -48,7 +48,7 @@ function AccountSummary({ account }) {
         <Detail label="Phone">{account.phone ? [account.phoneCode, account.phone].filter(Boolean).join(' ') : null}</Detail>
         <Detail label="Auth provider">{account.authProvider}</Detail>
         <Detail label="Referred by">{account.referredBy ? <Link className="text-theme-secondary underline dark:text-theme-dark-accent"
-          to={referralPageUrl(account.referredBy.id)}>{account.referredBy.name} · #{account.referredBy.id}</Link> : account.referrerId ? `Account #${account.referrerId}` : null}</Detail>
+          to={referralPageUrl(account.referredBy.accountNumber)}>{account.referredBy.name} · #{account.referredBy.accountNumber}</Link> : account.referrerId ? 'Account unavailable' : null}</Detail>
         <Detail label="Signup referral code">{account.signupReferralCode}</Detail>
       </dl>
       {link && <div className="space-y-2">
@@ -83,11 +83,11 @@ function Invitees({ accountId, onPreview }) {
   const [filters, setFilters] = useState({});
   const records = useReferralRecords(`${referralApi}/${accountId}/invites`, filters);
   return <>
-    <ReferralSearch filters={filters} onChange={setFilters} label="Search invited accounts" placeholder="Name, email, account ID or referral code" />
+    <ReferralSearch filters={filters} onChange={setFilters} label="Search invited accounts" placeholder="Name, email, account # or referral code" />
     <ReferralTable title="Invited accounts" columns={['Account', 'Joined using', 'Latest paid plan', 'Current access', 'Reward', 'Preview']}
       records={records} empty="No invited accounts match these filters.">
       {(account) => <tr key={account.id}>
-        <td className={cell}><AccountIdentity account={account} detailsTo={referralPageUrl(account.id)} /></td>
+        <td className={cell}><AccountIdentity account={account} detailsTo={referralPageUrl(account.accountNumber)} /></td>
         <td className={cell}><p className="font-mono text-xs">{account.signupReferralCode}</p><p className={`text-xs ${muted}`}>{referralDate(account.signedUpAt)}</p></td>
         <td className={cell}>{account.latestPayment ? <><p className="font-semibold">{account.latestPayment.planName}</p>
           <p className={`text-xs ${muted}`}>#{account.latestPayment.id} · {referralDate(account.latestPayment.paidAt)}</p>
@@ -96,7 +96,7 @@ function Invitees({ accountId, onPreview }) {
           {account.subscription && <p className={`text-xs ${muted}`}>Until {referralDate(account.subscription.expiresAt)}</p>}</td>
         <td className={cell}>{account.award ? <><p className="font-semibold">+{account.award.days} days</p>
           <p className={`text-xs ${muted}`}>{rewardLabel[account.award.status]} · {account.award.daysRemaining} left</p></> : '—'}</td>
-        <td className={cell}><AccountPreviewButton account={account} onClick={() => onPreview(account.id)} /></td>
+        <td className={cell}><AccountPreviewButton account={account} onClick={() => onPreview(account.accountNumber)} /></td>
       </tr>}
     </ReferralTable>
   </>;
@@ -107,8 +107,8 @@ function Rewards({ accountId }) {
   return <ReferralTable title="Reward history" columns={['Invited account', 'Purchase', 'Days', 'Awarded', 'Reward period', 'Status']}
     records={records} empty="No Premium days have been awarded to this account.">
     {(reward) => <tr key={reward.id}>
-      <td className={cell}>{reward.invitee ? <AccountIdentity account={reward.invitee} detailsTo={referralPageUrl(reward.invitee.id)} />
-        : reward.referredId ? `Account #${reward.referredId}` : 'Removed account'}</td>
+      <td className={cell}>{reward.invitee ? <AccountIdentity account={reward.invitee} detailsTo={referralPageUrl(reward.invitee.accountNumber)} />
+        : 'Removed account'}</td>
       <td className={cell}><p className="font-semibold">{reward.planName}</p>
         <p className={`text-xs ${muted}`}>Payment #{reward.paymentId} · {reward.referralCode}</p>
         {reward.receiptReference && <p className={`text-xs ${muted}`}>Receipt {reward.receiptReference}</p>}</td>
@@ -204,7 +204,7 @@ export function ReferralDetailsPage({ accountId, requestedTab, onPreview }) {
         <ArrowLeft aria-hidden="true" className="size-4" />Back to Referrals
       </Link>
       <h1 ref={heading} id={headingId} tabIndex={-1} className="text-2xl font-bold tracking-tight outline-none sm:text-3xl">
-        Referral account #{accountId}
+        Referral account
       </h1>
     </header>
     <ReferralAccountContent accountId={accountId} tab={tab} onPreview={onPreview}
@@ -241,7 +241,7 @@ export function ReferralDetailsDialog({ accountId, onClose }) {
         {trail.length > 1 && <button type="button" aria-label="Back to previous account" className={icon} onClick={() => {
           setTab('invites'); setTrail((previous) => previous.slice(0, -1));
         }}><ArrowLeft aria-hidden="true" className="size-4" /></button>}
-        <h2 id={headingId} className="min-w-0 flex-1 text-lg font-bold sm:text-xl">Referral account #{activeId}</h2>
+        <h2 id={headingId} className="min-w-0 flex-1 text-lg font-bold sm:text-xl">Referral account</h2>
         <Link to={referralPageUrl(activeId, tab)} className={`${promotionPrimary} order-last min-h-11 basis-full sm:order-none sm:basis-auto`}>
           <ArrowUpRight aria-hidden="true" className="size-4" />Open full details
         </Link>

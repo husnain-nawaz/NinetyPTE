@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { formatAccountNumber } from '../../backend/shared/accountNumber.js';
 import { ArrowLeft, ArrowUpRight, CalendarClock, Clock3, FolderLock, History, LifeBuoy, RefreshCw, UserRound, Wallet } from 'lucide-react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { ListRowsSkeleton } from '../../frontend/src/components/common/LoadingSkeleton';
@@ -64,7 +65,7 @@ function ReviewSummary({ record, remaining, canRestore }) {
     <section className={`${CARD} space-y-4`}>
       <h2 className="font-bold">Account details</h2>
       <dl className="grid gap-4 sm:grid-cols-2">
-        <Detail label="Account number">#{record.userId}</Detail>
+        <Detail label="Account number">{formatAccountNumber(record.accountNumber) || '—'}</Detail>
         <Detail label="Account email">{record.email}</Detail>
         <Detail label="Account created">{dateTime(record.accountCreatedAt)}</Detail>
         <Detail label="Last sign-in">{dateTime(record.lastLoginAt)}</Detail>
@@ -74,7 +75,7 @@ function ReviewSummary({ record, remaining, canRestore }) {
           : Number(record.studentRestricted) ? `Restricted${record.studentRestrictedUntil ? ` until ${dateTime(record.studentRestrictedUntil)}` : ''}` : 'Active'}</Detail>
         <Detail label="Recorded subscription terms">{record.subscriptions?.total ?? 'Unavailable'}</Detail>
       </dl>
-      {!record.accountDeletedAt && <Link className={BUTTON} to={`?view=users&account=${record.userId}`}>Open student profile <ArrowUpRight aria-hidden="true" className="size-4" /></Link>}
+      {!record.accountDeletedAt && <Link className={BUTTON} to={`?view=users&account=${record.accountNumber || record.userId}`}>Open student profile <ArrowUpRight aria-hidden="true" className="size-4" /></Link>}
     </section>
     <section className={`${CARD} space-y-4`}>
       <div className="flex items-center gap-2"><CalendarClock aria-hidden="true" className="size-4 text-theme-primary" /><h2 className="font-bold">Recovery window</h2></div>
@@ -144,7 +145,7 @@ function CaseActivity({ path }) {
     {Boolean(data?.items.length) && <ol className="divide-y divide-slate-200 dark:divide-zinc-800">
       {[...data.items, ...(older?.items || [])].map(event => <li key={event.id} className="space-y-1 py-3">
         <p className="text-xs font-semibold text-slate-600 dark:text-zinc-400">
-          {event.kind === 'note' ? 'Internal note' : 'Activity'} · {event.authorName || `Account #${event.authorId}`} · {dateTime(event.createdAt)}
+          {event.kind === 'note' ? 'Internal note' : 'Activity'} · {event.authorName || (event.authorAccountNumber ? `Account ${formatAccountNumber(event.authorAccountNumber)}` : 'Account unavailable')} · {dateTime(event.createdAt)}
         </p>
         <p className="whitespace-pre-wrap break-words text-sm">{event.body}</p>
       </li>)}
@@ -263,7 +264,7 @@ function DecisionHistory({ path }) {
     {Boolean(data?.items.length) && <ol className="divide-y divide-slate-200 dark:divide-zinc-800">
       {data.items.map(item => <li key={item.id} className="space-y-1 py-3">
         <p className="text-sm font-semibold">{decisionLabels[item.action]}</p>
-        <p className={MUTED}>{item.actorName || `Account #${item.actorId}`} · {dateTime(item.createdAt)}</p>
+        <p className={MUTED}>{item.actorName || (item.actorAccountNumber ? `Account ${formatAccountNumber(item.actorAccountNumber)}` : 'Account unavailable')} · {dateTime(item.createdAt)}</p>
         <p className="whitespace-pre-wrap break-words text-sm">{item.reason}</p>
       </li>)}
     </ol>}

@@ -114,7 +114,7 @@ export function ReferralTable({ title, columns, records, empty, children }) {
 }
 
 export function AccountPreviewButton({ account, onClick }) {
-  return <button type="button" title="Preview account" aria-label={`Preview ${account.name}, account ${account.id}`} aria-haspopup="dialog"
+  return <button type="button" title="Preview account" aria-label={`Preview ${account.name}, account ${account.accountNumber}`} aria-haspopup="dialog"
     className={`${promotionSecondary} min-h-11 min-w-11 px-2`} onClick={onClick}>
     <Eye aria-hidden="true" className="size-4" />
   </button>;
@@ -126,6 +126,6 @@ export function AccountIdentity({ account, detailsTo }) {
       {account.name}
     </Link> : <span className="block font-bold wrap-anywhere">{account.name}</span>}
     <span className={`block text-xs wrap-anywhere ${muted}`}>{account.email}</span>
-    <span className="mt-1 block font-mono text-xs text-theme-secondary dark:text-theme-dark-accent">#{account.id}</span>
+    {account.accountNumber && <span className="mt-1 block font-mono text-xs text-theme-secondary dark:text-theme-dark-accent">#{account.accountNumber}</span>}
   </>;
 }

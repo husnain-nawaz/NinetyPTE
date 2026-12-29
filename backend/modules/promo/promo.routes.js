@@ -2,6 +2,8 @@ import { Router } from 'express';
 import { asyncHandler, sendError, sendSuccess } from '../../shared/apiResponse.js';
 import { requireDashboardPermission, requireStudentPortal } from '../auth/auth.middleware.js';
 import { parseDirectoryAccountId } from '../auth/auth.model.js';
+import { accountKeyFromNumber } from '../../shared/accountNumber.js';
+import { findActiveAccountIdByNumber } from '../auth/accountNumbers.model.js';
 import { REFERRAL_PLAN_DAYS } from '../../shared/referralRewards.js';
 import discountsRouter from '../discounts/discounts.routes.js';
 import { ensurePromoTables, readStudentReferral, submitInstituteLead } from './promo.model.js';
@@ -38,6 +40,10 @@ function readFilters(query) {
 promoRouter.get('/referrals/admin', asyncHandler(async (req, res) => {
   const filters = readFilters(req.query);
   if (req.query.beforeId !== undefined && !filters.beforeId) return sendError(res, 'Invalid referral page.', 400);
+  if (accountKeyFromNumber(filters.search)) {
+    filters.accountId = await findActiveAccountIdByNumber(filters.search);
+    if (!filters.accountId) return sendSuccess(res, { items: [], nextBeforeId: null });
+  }
   return sendSuccess(res, await listReferralAccounts(filters));
 }));
 
@@ -50,9 +56,12 @@ for (const [path, load] of [
   ['/referrals/admin/:id/rewards', listReferralRewards],
 ]) {
   promoRouter.get(path, asyncHandler(async (req, res) => {
-    const id = parseDirectoryAccountId(req.params.id);
+    const reference = req.params.id;
+    const internalId = parseDirectoryAccountId(reference);
     const filters = readFilters(req.query);
-    if (!id || (req.query.beforeId !== undefined && !filters.beforeId)) return sendError(res, 'Invalid account or page.', 400);
+    if ((!internalId && !accountKeyFromNumber(reference)) || (req.query.beforeId !== undefined && !filters.beforeId)) return sendError(res, 'Invalid account or page.', 400);
+    const id = internalId ?? await findActiveAccountIdByNumber(reference);
+    if (!id) return sendError(res, 'Account not found.', 404);
     const data = await load(id, filters);
     return data ? sendSuccess(res, data) : sendError(res, 'Account not found.', 404);
   }));

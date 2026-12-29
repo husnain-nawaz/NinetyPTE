@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { formatAccountNumber } from '../../../backend/shared/accountNumber.js';
 import { Link } from 'react-router-dom';
 import {
   BarChart2,
@@ -209,7 +210,7 @@ export function ProfileDetailsSection() {
 
         <div className="leading-snug">
           <h2 className="text-base sm:text-lg font-extrabold text-[#0c4a7e]">{name || 'Student'}</h2>
-          {user.id && <p className="mt-0.5 text-xs text-slate-600">Account #{user.id}</p>}
+          {user.accountNumber && <p className="mt-0.5 text-xs text-slate-600">Account {formatAccountNumber(user.accountNumber)}</p>}
           {planPending ? <Shimmer className="mt-1 h-3 w-28" /> : expiry && <p className="text-xs text-slate-500">Premium expires {expiry}</p>}
           {user.authProvider && <p className="text-xs text-slate-500">{({ local: 'Email sign-in', google: 'Google sign-in', both: 'Email and Google sign-in' })[user.authProvider]}</p>}
         </div>

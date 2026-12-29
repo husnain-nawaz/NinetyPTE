@@ -1,4 +1,5 @@
 import { ApexPanelPageHeading } from '../ApexPanelPagePin';
+import { formatAccountNumber } from '../../../backend/shared/accountNumber.js';
 import { useEffect, useRef, useState } from 'react';
 import { CalendarDays, RefreshCw, RotateCcw, Search, Trash2 } from 'lucide-react';
 import { TableRowsSkeleton } from '../../../frontend/src/components/common/LoadingSkeleton';
@@ -30,7 +31,7 @@ const actionMessages = {
 function TransactionRow({ payment, trashed, canRecycle, loading, onOpen, onRecycle, onPurge }) {
   const status = paymentStatuses[payment.status];
   const RecycleIcon = trashed ? RotateCcw : Trash2;
-  const fallbackCustomer = 'User #' + payment.userId;
+  const fallbackCustomer = payment.customer?.accountNumber ? `Account ${formatAccountNumber(payment.customer.accountNumber)}` : 'Account unavailable';
   return (
     <tr className="hover:bg-slate-50 dark:hover:bg-zinc-900/70">
       <th scope="row" className="px-3 py-3 text-left">
@@ -150,7 +151,7 @@ export default function PaymentsPanel({ darkMode, canRecycle, canConfirm }) {
         }}>
           <label className={fieldLabel + ' min-w-0 flex-1'}>
             <span>Search transactions</span>
-            <input type="search" maxLength={190} value={search} onChange={(event) => setSearch(event.target.value)} placeholder="ID, email or reference" className={paymentInput} />
+            <input type="search" maxLength={190} value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Account #, transaction ID, email or reference" className={paymentInput} />
           </label>
           <button type="submit" className={paymentButton + ' size-10 px-0!'} aria-label="Search payments">
             <Search aria-hidden="true" className="size-4" />

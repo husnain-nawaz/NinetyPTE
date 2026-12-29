@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto';
+import { loadAccountNumbers } from '../auth/accountNumbers.model.js';
 import { lstat, mkdir, rename, rm, rmdir, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { In, IsNull, LessThan, Not } from 'typeorm';
@@ -285,6 +286,7 @@ export async function listStoredResumes({ page, pageSize, search, sort }) {
   ]).addSelect('COALESCE(archived.data_json, application.data_json)', 'details');
   const rows = await query.orderBy(column, direction).addOrderBy('resume.id', 'ASC')
     .offset((currentPage - 1) * pageSize).limit(pageSize).getRawMany();
+  const numbers = await loadAccountNumbers(rows.map(({ userId }) => userId));
   const now = Date.now();
   return {
     items: await Promise.all(rows.map(async ({ details, listing, listingPublishedAt, listingStatus, flatStorage, state, ...row }) => {
@@ -292,7 +294,7 @@ export async function listStoredResumes({ page, pageSize, search, sort }) {
       const job = parseJsonColumn(listing);
       const storage = await findResumeLocation({ ...row, flatStorage, state });
       return {
-        ...row, name, accountName, email, ...storage,
+        ...row, name, accountName, email, ...storage, accountNumber: numbers.get(Number(row.userId)) ?? null,
         submissionId: resumeIds?.[0],
         jobTitle: jobTitle || job?.title || null,
         jobCompany: jobCompany || job?.company || null,

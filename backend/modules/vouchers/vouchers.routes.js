@@ -4,6 +4,7 @@ import { asyncHandler, sendError, sendSuccess } from '../../shared/apiResponse.j
 import { readCommerceRecordId } from '../../shared/commerceRecords.js';
 import { registerCommerceRecycleRoutes } from '../../shared/registerCommerceRecycleRoutes.js';
 import { requireDashboardPermission } from '../auth/auth.middleware.js';
+import { loadAccountNumbers } from '../auth/accountNumbers.model.js';
 import { writeAdminAuditLog } from '../logs/logs.model.js';
 import { saveExamVoucherOrder } from './vouchers.model.js';
 
@@ -39,7 +40,10 @@ vouchersRouter.get(
     const orders = await readRecordPage('billing', 'exam_voucher_orders', [
       'id', 'user_id', 'exam_type', 'country_code', 'discount_pkr', 'status', 'created_at',
     ], req.query);
-    return sendSuccess(res, orders);
+    const numbers = await loadAccountNumbers(orders.items.map(({ user_id }) => user_id));
+    return sendSuccess(res, { ...orders, items: orders.items.map((order) => ({
+      ...order, accountNumber: numbers.get(Number(order.user_id)) ?? null,
+    })) });
   })
 );
 

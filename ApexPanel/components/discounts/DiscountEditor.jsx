@@ -1,4 +1,5 @@
-import { MAX_COMMERCE_INTEGER, readCommerceRecordId } from '../../../backend/shared/commerceRecords';
+import { MAX_COMMERCE_INTEGER } from '../../../backend/shared/commerceRecords';
+import { accountKeyFromNumber, formatAccountNumber } from '../../../backend/shared/accountNumber.js';
 import { DEFAULT_NEW_USER_DAYS, DISCOUNT_AUDIENCES, MAX_NEW_USER_DAYS, MAX_SELECTED_DISCOUNT_USERS } from '../../../backend/shared/discountAudience';
 import { toDatetimeLocalValue } from '../../../frontend/src/promotions/promoPresets';
 import AdminDateRangeField from '../AdminDateRangeField';
@@ -17,7 +18,7 @@ function initialDraft(record) {
     maxUsesPerUser: record ? record.max_uses_per_user ?? '' : 1,
     audience: record?.audience ?? 'everyone',
     newUserDays: record?.new_user_days ?? DEFAULT_NEW_USER_DAYS,
-    eligibleUserIds: record?.eligible_user_ids?.join(', ') ?? '',
+    eligibleAccountNumbers: record?.eligibleAccountNumbers?.map(formatAccountNumber).join(', ') ?? '',
     startDate: startsAt.slice(0, 10),
     startTime: startsAt.slice(11, 16),
     expiryDate: expiresAt.slice(0, 10),
@@ -91,9 +92,9 @@ function DiscountFields({ draft, update, record }) {
         </label>}
         {draft.audience === 'returning_buyers' && <p className="text-xs text-slate-600 dark:text-zinc-400">Requires an earlier paid subscription. Expired subscriptions qualify when their payment is still paid.</p>}
         {draft.audience === 'selected_users' && <label className={labelClass}>
-          Eligible account IDs
-          <textarea className={fieldClass} required rows={3} maxLength={MAX_SELECTED_DISCOUNT_USERS * 12} value={draft.eligibleUserIds} onChange={(event) => update('eligibleUserIds', event.target.value)} placeholder="123, 456" />
-          <span className="text-xs font-normal text-slate-600 dark:text-zinc-400">Copy account IDs from Users and separate them with commas or new lines. Share the code directly with those accounts.</span>
+          Eligible account numbers
+          <textarea className={fieldClass} required rows={3} maxLength={MAX_SELECTED_DISCOUNT_USERS * 16} value={draft.eligibleAccountNumbers} onChange={(event) => update('eligibleAccountNumbers', event.target.value)} />
+          <span className="text-xs font-normal text-slate-600 dark:text-zinc-400">Copy account numbers from Users and separate them with commas or new lines. Share the code directly with those accounts.</span>
         </label>}
       </div>
       {!record && <p className="text-xs text-slate-600 dark:text-zinc-400">Save this code as a draft, then activate it from its details.</p>}
@@ -103,9 +104,9 @@ function DiscountFields({ draft, update, record }) {
 
 function prepareSave(draft, record) {
   const selectedUsers = draft.audience === 'selected_users';
-  const eligibleUserIds = selectedUsers ? draft.eligibleUserIds.trim().split(/[\s,]+/).map(readCommerceRecordId) : null;
-  if (selectedUsers && (eligibleUserIds.includes(null) || eligibleUserIds.length > MAX_SELECTED_DISCOUNT_USERS)) {
-    return { error: `Enter up to ${MAX_SELECTED_DISCOUNT_USERS} valid account IDs.` };
+  const eligibleAccountNumbers = selectedUsers ? draft.eligibleAccountNumbers.trim().split(/[\s,]+/) : null;
+  if (selectedUsers && (eligibleAccountNumbers.some(number => !accountKeyFromNumber(number)) || eligibleAccountNumbers.length > MAX_SELECTED_DISCOUNT_USERS)) {
+    return { error: `Enter up to ${MAX_SELECTED_DISCOUNT_USERS} valid account numbers.` };
   }
   if ((draft.startDate && !draft.startTime) || (draft.expiryDate && !draft.expiryTime)) {
     return { error: 'Choose a time for each selected date.' };
@@ -124,7 +125,7 @@ function prepareSave(draft, record) {
     maxUsesPerUser: draft.audience === 'new_users' ? 1 : draft.maxUsesPerUser === '' ? null : Number(draft.maxUsesPerUser),
     audience: draft.audience,
     newUserDays: draft.audience === 'new_users' ? Number(draft.newUserDays) : null,
-    eligibleUserIds,
+    eligibleAccountNumbers,
     startsAt: startsAt === toDatetimeLocalValue(record?.starts_at)
       ? record?.starts_at ?? null
       : startsAt ? start.toISOString() : null,

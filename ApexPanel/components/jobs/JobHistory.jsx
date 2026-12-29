@@ -1,4 +1,5 @@
 import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
+import { formatAccountNumber } from '../../../backend/shared/accountNumber.js';
 import { ChevronLeft, ChevronRight, History, X } from 'lucide-react';
 import { ListRowsSkeleton } from '../../../frontend/src/components/common/LoadingSkeleton';
 import { apiRequest } from '../../services/adminApiRequest';
@@ -6,9 +7,11 @@ import { formatUtcTimestamp } from '../adminCalendarDates';
 
 const button = 'inline-flex min-h-11 cursor-pointer items-center justify-center gap-2 rounded-xl border border-slate-200 px-3 text-sm font-semibold hover:bg-slate-50 focus-visible:outline-2 focus-visible:outline-theme-primary disabled:opacity-50 dark:border-zinc-700 dark:hover:bg-zinc-800';
 
-export function jobActorLabel(actorId, actorName) {
+export function jobActorLabel(actorId, actorName, accountNumber) {
   if (Number(actorId) === 0) return 'System';
-  return actorName ? `${actorName} (#${actorId})` : `Account #${actorId}`;
+  if (!accountNumber) return actorName || 'Staff account';
+  const number = formatAccountNumber(accountNumber);
+  return actorName ? `${actorName} (${number})` : `Account ${number}`;
 }
 
 function JobHistoryDialog({ jobId, onClose }) {
@@ -71,7 +74,7 @@ function JobHistoryDialog({ jobId, onClose }) {
               <span className="font-semibold">{event.title}</span>
               <time dateTime={event.createdAt} className="text-xs text-slate-600 dark:text-zinc-400">{formatUtcTimestamp(event.createdAt)}</time>
             </div>
-            <p className="text-xs text-slate-600 dark:text-zinc-400">{jobActorLabel(event.actorId, event.actorName)}</p>
+            <p className="text-xs text-slate-600 dark:text-zinc-400">{jobActorLabel(event.actorId, event.actorName, event.actorAccountNumber)}</p>
             <p>{event.message}</p>
             {event.reason && <dl className="rounded-lg bg-slate-50 p-2 dark:bg-zinc-800">
               <dt className="text-xs font-semibold">Reason</dt>

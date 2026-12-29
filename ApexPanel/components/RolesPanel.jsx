@@ -1,4 +1,5 @@
 import { ApexPanelPageHeading } from './ApexPanelPagePin';
+import { formatAccountNumber } from '../../backend/shared/accountNumber.js';
 import { useEffect, useRef, useState } from 'react';
 import { Eye, LockKeyhole, Pencil, Plus, RotateCcw, Search, Trash2 } from 'lucide-react';
 import ConfirmDeleteModal from '../../frontend/src/components/common/ConfirmDeleteModal';
@@ -73,8 +74,8 @@ function RoleAssignments({ role }) {
       <h2 id="role-users-heading" className="font-bold">Role assignments</h2>
       <form onSubmit={searchUsers} className="flex flex-wrap items-center gap-2">
         <label className="min-w-40 flex-1">
-          <span className="sr-only">Find a user by name, email, or user ID</span>
-          <input type="search" maxLength={190} className={FIELD} value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Name, email, or #user ID" />
+          <span className="sr-only">Find a user by name, email, or account number</span>
+          <input type="search" maxLength={190} className={FIELD} value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Name, email, or account #" />
         </label>
         <button type="submit" className={BUTTON} aria-label="Search users" disabled={Boolean(pendingUserId)}>
           <Search aria-hidden="true" className="size-4" /><span className="hidden sm:inline">Search</span>
@@ -93,6 +94,7 @@ function RoleAssignments({ role }) {
               <div className="min-w-0 break-words">
                 <p className="text-sm font-semibold">{user.name}</p>
                 <p className={MUTED}>{user.email}</p>
+                {user.accountNumber && <p className={MUTED}>{formatAccountNumber(user.accountNumber)}</p>}
               </div>
               <button
                 type="button"

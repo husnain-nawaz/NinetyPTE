@@ -1,5 +1,6 @@
 import { In } from 'typeorm';
 import { isPortalRestricted } from '../../shared/accountAccess.js';
+import { accountNumberFor, formatAccountNumber } from '../../shared/accountNumber.js';
 import { nextSupportDate, SUPPORT_CASE_BIN_STATES, SUPPORT_CASE_REASONS, supportDay, supportDayBoundary } from '../../shared/supportWorkspace.js';
 import { User } from '../auth/user.entity.js';
 import { ensureResetSchema } from '../learning-data/learningDataReset.js';
@@ -117,7 +118,8 @@ export async function listSupportAgents(user, day) {
     const recordedTotal = recordedTotals.get(userId) ?? 0;
     const manualTotal = manualTotals.get(userId) ?? null;
     return {
-      userId, name: row.name || `Account #${userId}`, email: row.email || '', active,
+      userId, accountNumber: accountNumberFor({ accountNumberKey: row.accountNumberKey }),
+      name: row.name || 'Account unavailable', email: row.email || '', active,
       available: active && rosterAccountAvailable(row),
       dailyTarget: Number(row.dailyTarget), version: Number(row.version), recordedTotal, manualTotal,
       resolvedTotal: manualTotal ?? recordedTotal,
@@ -129,6 +131,7 @@ function supportAgentAccounts(source) {
   return source.getRepository(SupportAgent).createQueryBuilder('agent')
     .leftJoin(User, 'account', 'account.id = agent.userId')
     .select('account.name', 'name').addSelect('agent.userId', 'userId').addSelect('agent.active', 'active')
+    .addSelect('COALESCE(account.accountNumberKey, account.id)', 'accountNumberKey')
     .addSelect('account.role', 'role').addSelect('account.deletedAt', 'deletedAt')
     .addSelect('account.dashboardRestricted', 'dashboardRestricted').addSelect('account.dashboardRestrictedUntil', 'dashboardRestrictedUntil')
     .orderBy('agent.active', 'DESC').addOrderBy('account.name', 'ASC').addOrderBy('agent.userId', 'ASC');
@@ -156,11 +159,11 @@ async function caseAssignmentIds(manager, cases) {
 
 async function caseAssigneeNames(manager, ids) {
   if (!ids.length) return new Map();
-  const accounts = await manager.getRepository(User).find({ where: { id: In(ids) }, select: { id: true, name: true } });
-  return new Map(accounts.map(({ id, name }) => [id, name]));
+  const accounts = await manager.getRepository(User).find({ where: { id: In(ids) }, select: { id: true, name: true, accountNumberKey: true } });
+  return new Map(accounts.map((account) => [account.id, account.name || `Account ${formatAccountNumber(accountNumberFor(account))}`]));
 }
 
-const describeAssignee = (id, names) => ({ id, name: names.get(id) || `Account #${id}` });
+const describeAssignee = (id, names) => ({ id, name: names.get(id) || 'Account unavailable' });
 
 function caseQuery(source, user) {
   const query = source.getRepository(SupportCase).createQueryBuilder('supportCase');

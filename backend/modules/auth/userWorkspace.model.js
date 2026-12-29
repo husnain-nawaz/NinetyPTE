@@ -1,10 +1,12 @@
 import { getDataSource } from '../../config/database.js';
+import { formatAccountNumber } from '../../shared/accountNumber.js';
 import { ensureTables } from '../../database/schema.js';
 import { hasDashboardPermission } from '../../shared/dashboardPermissions.js';
 import { parseJsonColumn } from '../../shared/jsonUtils.js';
 import { isLoopbackAddress, normalizeClientIp } from '../../shared/requestNetwork.js';
 import { writeAdminAuditLog } from '../logs/logs.model.js';
 import { dateFromEpoch, getAccountPlan } from './userDirectoryData.js';
+import { loadAccountNumbers } from './accountNumbers.model.js';
 import { learningTables, recoverableLearningData, visibleLearningData } from '../learning-data/learningDataPolicy.js';
 import { getOwnedVoiceAssetKey } from '../media/media.model.js';
 
@@ -233,6 +235,13 @@ function formatWorkspaceRecord({ eventEpoch, ...row }, table) {
   return { ...row, date: dateFromEpoch(eventEpoch) };
 }
 
+function formatWorkspaceAudit({ actorId, ...row }, account, numbers) {
+  return {
+    ...row, actorAccountNumber: numbers.get(Number(actorId)) ?? null,
+    reference: row.type === 'users' ? formatAccountNumber(account.accountNumber) : row.reference,
+  };
+}
+
 export async function listWorkspaceRecords(collection, account, filters, recovery = null) {
   const { table, domain, joins = '', fields, date, order = 'r.id DESC', recordKey = 'r.id' } = collection;
   const schemaTable = schema[domain]?.includes(table) ? null : table;
@@ -245,7 +254,9 @@ export async function listWorkspaceRecords(collection, account, filters, recover
   const page = Math.min(totalPages, requestedPage);
   const rows = total ? await read(domain, `SELECT ${recordKey} AS id, ${fields}, ${timestamp(date)} FROM ${table} r ${joins}
     WHERE ${where} ORDER BY ${order} LIMIT ? OFFSET ?`, [...args, pageSize, (page - 1) * pageSize], schemaTable) : [];
-  return { items: rows.map((row) => formatWorkspaceRecord(row, table)), total, totalPages, page, pageSize };
+  const numbers = table === 'admin_audit_logs' ? await loadAccountNumbers(rows.map(row => row.actorId)) : null;
+  const items = rows.map(row => formatWorkspaceRecord(numbers ? formatWorkspaceAudit(row, account, numbers) : row, table));
+  return { items, total, totalPages, page, pageSize };
 }
 
 export async function readWorkspaceRecord(collection, account, recordId, includeContent, recovery = null) {
@@ -256,7 +267,8 @@ export async function readWorkspaceRecord(collection, account, recordId, include
   const [row] = await read(domain, `SELECT ${recordKey} AS id, ${columns} FROM ${table} r ${joins}
     WHERE ${where} AND ${recordKey} = ?`, [...args, recordId], schemaTable);
   if (!row) return null;
-  const { recording, audit, managedMock, ...result } = formatWorkspaceRecord(row, table);
+  const formatted = table === 'admin_audit_logs' ? formatWorkspaceAudit(row, account, await loadAccountNumbers([row.actorId])) : row;
+  const { recording, audit, managedMock, ...result } = formatWorkspaceRecord(formatted, table);
   for (const field of ['answers', 'breakdown', 'enablingSkills']) {
     if (field in result) result[field] = parseJsonColumn(result[field]);
   }

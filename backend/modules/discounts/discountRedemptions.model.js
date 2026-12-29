@@ -1,11 +1,13 @@
 import { In, IsNull } from 'typeorm';
 import { getDataSource } from '../../config/database.js';
 import { readCommerceRecordId } from '../../shared/commerceRecords.js';
+import { accountKeyFromNumber } from '../../shared/accountNumber.js';
 import { SYSTEM_DISCOUNTS } from '../../shared/systemDiscounts.js';
 import { findUserById } from '../auth/auth.model.js';
+import { findAccountIdsByNumber, findActiveAccountIdByNumber, loadAccountNumbers } from '../auth/accountNumbers.model.js';
 import { User } from '../auth/user.entity.js';
 import { findUiControlByKey, listUiRecycleItems } from '../ui-control/uiControl.model.js';
-import { assertDiscountAccountEligibility, couponError, getDiscountSource, readDiscountDate } from './discounts.model.js';
+import { assertDiscountAccountEligibility, couponError, getDiscountSource, readDiscountDate, resolveEligibleAccountNumbers } from './discounts.model.js';
 import { readSystemDiscountOffer } from './systemDiscountOffers.model.js';
 
 const statusSql = `CASE
@@ -121,7 +123,8 @@ export async function getDiscountDetails(id) {
       linked: true, archived: Boolean(promo.deletedAt), enabled: Boolean(promo.enabled),
     });
   }
-  return { coupon, summary: metrics(summary), promotions: [...promotions.values()], promotionsUnavailable: !catalog,
+  const eligibleAccountNumbers = await resolveEligibleAccountNumbers(coupon.eligible_user_ids ?? []);
+  return { coupon: { ...coupon, eligibleAccountNumbers }, summary: metrics(summary), promotions: [...promotions.values()], promotionsUnavailable: !catalog,
     delivery: delivery && { users: Number(delivery.users), impressions: Number(delivery.impressions || 0), dismissed: Number(delivery.dismissed) } };
 }
 
@@ -148,7 +151,9 @@ export async function listDiscountRedemptions(query, { includeUsers, includeDele
   const search = safeText(query.search, 120);
   if (search) {
     const id = readCommerceRecordId(search.replace(/^#/, ''));
-    list.andWhere(`(LOCATE(LOWER(:search), LOWER(redemption.coupon_code)) > 0
+    const accountIds = await findAccountIdsByNumber(search);
+    if (accountKeyFromNumber(search)) list.andWhere(accountIds.length ? 'redemption.user_id IN (:...accountIds)' : '1 = 0', { accountIds });
+    else list.andWhere(`(LOCATE(LOWER(:search), LOWER(redemption.coupon_code)) > 0
       OR LOCATE(LOWER(:search), LOWER(redemption.reference)) > 0
       OR LOCATE(LOWER(:search), LOWER(redemption.promotion_name)) > 0
       OR redemption.id = :id OR redemption.user_id = :id OR redemption.payment_id = :id)`, { search, id });
@@ -157,17 +162,22 @@ export async function listDiscountRedemptions(query, { includeUsers, includeDele
   const items = window.total ? await list.orderBy('redemption.redeemed_at', 'DESC').addOrderBy('redemption.id', 'DESC')
     .skip((window.page - 1) * window.pageSize).take(window.pageSize).getMany() : [];
   const userIds = [...new Set(items.map(({ user_id }) => user_id))];
-  const accounts = includeUsers && userIds.length ? await (await getDataSource('auth')).getRepository(User).find({
-    select: { id: true, name: true, email: true, deletedAt: true },
-    where: { id: In(userIds), ...(!includeDeleted && { deletedAt: IsNull() }) },
-  }) : [];
+  const [accounts, numbers] = await Promise.all([
+    includeUsers && userIds.length ? (await getDataSource('auth')).getRepository(User).find({
+      select: { id: true, name: true, email: true, deletedAt: true },
+      where: { id: In(userIds), ...(!includeDeleted && { deletedAt: IsNull() }) },
+    }) : [],
+    loadAccountNumbers(userIds),
+  ]);
   const accountById = new Map(accounts.map((account) => [account.id, account]));
-  return { ...window, items: items.map(({ active_reference: _activeReference, welcome_user_id: _welcomeUser, ...row }) => ({ ...row, account: accountById.get(row.user_id) ?? null })) };
+  return { ...window, items: items.map(({ active_reference: _activeReference, welcome_user_id: _welcomeUser, ...row }) => ({
+    ...row, accountNumber: numbers.get(Number(row.user_id)) ?? null, account: accountById.get(row.user_id) ?? null,
+  })) };
 }
 
 async function redemptionEvidence(input, sourceType) {
-  const userId = readCommerceRecordId(input.userId);
-  if (!userId) throw couponError('Enter the user ID for this redemption.');
+  const userId = input.accountNumber === undefined ? readCommerceRecordId(input.userId) : await findActiveAccountIdByNumber(input.accountNumber);
+  if (!userId) throw couponError('Enter the active account number for this redemption.');
   const account = await findUserById(userId);
   if (!account) throw couponError('Current user account not found.', 404);
   const external = sourceType === 'external';

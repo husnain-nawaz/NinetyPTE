@@ -180,7 +180,7 @@ function SupportTeamPanel({ roleId, agents, day, today, onDayChange, onRefresh, 
                 <span className="grid size-9 shrink-0 place-items-center rounded-lg bg-cyan-50 text-cyan-800 dark:bg-cyan-950 dark:text-cyan-200"><UserRound aria-hidden="true" className="size-4" /></span>
                 <div className="min-w-0 break-words text-sm">
                   <p className="font-semibold">{agent.name}</p>
-                  <p className="text-xs text-slate-600 dark:text-zinc-400">{[agent.email, agent.active ? (agent.available ? 'Active' : 'Account unavailable') : 'Inactive'].filter(Boolean).join(' · ')}</p>
+                  <p className="text-xs text-slate-600 dark:text-zinc-400">{[agent.email, agent.accountNumber && `#${agent.accountNumber}`, agent.active ? (agent.available ? 'Active' : 'Account unavailable') : 'Inactive'].filter(Boolean).join(' · ')}</p>
                 </div>
               </div>
               <AgentProgress agent={agent} />

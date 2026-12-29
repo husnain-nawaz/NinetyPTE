@@ -165,7 +165,7 @@ export default function UserModerationPanel({ account, onUpdated }) {
               : <span className="font-normal text-slate-500 dark:text-zinc-400">Required for access changes, ending sessions, deletion, and reinstatement.</span>}
           </label>
           {archived ? (
-            record.profileDeletion ? <Link to={`?view=recovery&type=profile&q=${account.id}`} className={buttonClass}>Open Profile Recovery</Link>
+            record.profileDeletion ? <Link to={`?view=recovery&type=profile&q=${account.accountNumber || account.id}`} className={buttonClass}>Open Profile Recovery</Link>
               : <button type="button" aria-haspopup="dialog" disabled={disabled} onClick={() => requestConfirmation('restore')} className={buttonClass}>Reinstate account</button>
           ) : (
             <>

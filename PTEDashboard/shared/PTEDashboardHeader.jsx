@@ -23,6 +23,7 @@ import { useStoredAuthUser } from '../../frontend/src/hooks/useStoredAuthUser';
 import { Shimmer } from '../../frontend/src/components/common/LoadingSkeleton';
 import { DashboardMetric } from './home/DashboardMetric';
 import { APEX_PANEL_NAME, APEX_PANEL_PATH } from '../../backend/shared/apexPanel.js';
+import { formatAccountNumber } from '../../backend/shared/accountNumber.js';
 import { isDashboardSubscriptionActive } from '../../backend/shared/dashboardSubscription.js';
 import DashboardPromoSlot from '../../frontend/src/promotions/DashboardPromoSlot';
 import { canAccessApexPanel, clearUserSession, verifyDashboardSession } from '../../frontend/src/utils/auth';
@@ -56,7 +57,7 @@ export default function PTEDashboardHeader({ homeAccount }) {
   const plan = homeAccount ? homeAccount.plan : membership && (membership.staffAccess ? 'Staff'
     : isDashboardSubscriptionActive(membership.subscription) ? 'Premium' : 'Free');
   const user = currentUser || {};
-  const studentId = user.id ? `#${String(user.id).padStart(9, '0')}` : '';
+  const accountNumber = formatAccountNumber(user.accountNumber);
   const [verifiedAdminUser, setVerifiedAdminUser] = useState(null);
   const dashboardAccess = Boolean(currentUser && currentUser === verifiedAdminUser);
   const practiceButtonRef = useRef(null);
@@ -130,11 +131,12 @@ export default function PTEDashboardHeader({ homeAccount }) {
   const isCoreMode = portalMode === 'core';
   const activeTrackLabel = isCoreMode ? 'PTE Core' : 'PTE A / UKVI';
 
-  const handleCopyUserId = () => {
+  const handleCopyAccountNumber = async () => {
+    if (!accountNumber || !navigator.clipboard) return;
     try {
-      navigator.clipboard?.writeText(studentId);
+      await navigator.clipboard.writeText(accountNumber);
     } catch {
-      // Ignore clipboard failures
+      return;
     }
     setIdCopied(true);
     setTimeout(() => setIdCopied(false), 1800);
@@ -405,7 +407,7 @@ export default function PTEDashboardHeader({ homeAccount }) {
                   }`}
                 >
                   <div className="hidden sm:block text-right leading-tight">
-                    <div className={`text-xs font-bold ${darkMode ? 'text-theme-dark-accent' : 'text-theme-secondary'}`}>{studentId}</div>
+                    {accountNumber && <div className={`text-xs font-bold tabular-nums ${darkMode ? 'text-theme-dark-accent' : 'text-theme-secondary'}`}>{accountNumber}</div>}
                     {subscriptionPending ? <Shimmer className="mt-1 ml-auto h-2.5 w-12" />
                       : plan && <div className="inline-flex items-center gap-1 text-[11px] font-bold uppercase tracking-wide text-theme-secondary dark:text-theme-dark-accent">
                         {plan === 'Premium' && <Crown aria-hidden="true" className="size-3" />}
@@ -444,17 +446,17 @@ export default function PTEDashboardHeader({ homeAccount }) {
                           >
                             {user.name || 'NinetyPTE Student'}
                           </p>
-                          <div
+                          {accountNumber && <div
                             className={`flex items-center gap-1 text-[11px] mt-0.5 ${
                               darkMode ? 'text-zinc-400' : 'text-slate-500'
                             }`}
                           >
-                            <span>User {studentId}</span>
+                            <span>Account {accountNumber}</span>
                             <button
                               type="button"
-                              onClick={handleCopyUserId}
-                              aria-label="Copy student ID"
-                              className="text-slate-400 hover:text-[#0c4a7e] cursor-pointer"
+                              onClick={handleCopyAccountNumber}
+                              aria-label="Copy account number"
+                              className="grid size-8 shrink-0 cursor-pointer place-items-center text-slate-400 hover:text-[#0c4a7e]"
                             >
                               {idCopied ? (
                                 <Check className="w-3 h-3 text-emerald-600" />
@@ -462,7 +464,7 @@ export default function PTEDashboardHeader({ homeAccount }) {
                                 <Copy className="w-3 h-3" />
                               )}
                             </button>
-                          </div>
+                          </div>}
                         </div>
                       </div>
 

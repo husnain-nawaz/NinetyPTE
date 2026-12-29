@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { formatAccountNumber } from '../../backend/shared/accountNumber.js';
 import { Eye } from 'lucide-react';
 import { TableRowsSkeleton } from '../../frontend/src/components/common/LoadingSkeleton';
 import { formatUtcTimestamp } from './adminCalendarDates';
@@ -44,7 +45,7 @@ export default function RecoveryUsersTable({ data, pending, sort }) {
                 <div className="min-w-0 space-y-1">
                   <p className="break-words font-semibold">{row.name}</p>
                   <p className="break-all text-xs text-slate-600 dark:text-zinc-400">{row.email}</p>
-                  <p className="text-xs tabular-nums text-slate-600 dark:text-zinc-400">Account #{row.userId}</p>
+                  {row.accountNumber && <p className="text-xs tabular-nums text-slate-600 dark:text-zinc-400">Account {formatAccountNumber(row.accountNumber)}</p>}
                   <p className="text-xs font-semibold @lg:hidden">{actionLabel[row.kind]}</p>
                   <div className="@xl:hidden"><RequestDates row={row} /></div>
                 </div>

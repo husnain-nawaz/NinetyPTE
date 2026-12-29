@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { formatAccountNumber } from '../../backend/shared/accountNumber.js';
 import { ListRowsSkeleton } from '../../frontend/src/components/common/LoadingSkeleton';
 import { apiRequest } from '../services/adminApiRequest';
 import AccountConfirmationDialog from './AccountConfirmationDialog';
@@ -10,7 +11,7 @@ function AccountIdentity({ account }) {
   return (
     <div className="min-w-0 flex-1 [overflow-wrap:anywhere]">
       <p className="text-sm font-semibold">{account.name}</p>
-      <p className="text-xs text-slate-600 dark:text-zinc-400">{account.email} · #{account.id}</p>
+      <p className="text-xs text-slate-600 dark:text-zinc-400">{account.email}{account.accountNumber && ` · ${formatAccountNumber(account.accountNumber)}`}</p>
     </div>
   );
 }

@@ -1,4 +1,5 @@
 import { Ticket } from 'lucide-react';
+import { formatAccountNumber } from '../../../backend/shared/accountNumber.js';
 import CommerceRecordsPanel from '../commerce/CommerceRecordsPanel';
 import { formatRecordDate, recordNumber } from '../commerce/recordDisplay';
 import { changeVoucherTrash, fetchExamVoucherOrders, saveExamVoucherOrder } from './voucherApi';
@@ -26,7 +27,7 @@ const definition = {
     ['Order', (row) => `#${row.id}`],
     ['Exam', (row) => row.exam_type],
     ['Country', (row) => row.country_code],
-    ['User ID', (row) => row.user_id],
+    ['Account number', (row) => formatAccountNumber(row.accountNumber) || '—'],
     ['Savings', (row) => `PKR ${recordNumber.format(row.discount_pkr)}`],
     ['Status', (row) => <span className="capitalize">{row.status}</span>],
     ['Ordered', (row) => formatRecordDate(row.created_at)],

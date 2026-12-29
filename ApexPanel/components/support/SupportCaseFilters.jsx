@@ -21,7 +21,7 @@ export default function SupportCaseFilters({ query, draftSearch, isAdmin, agents
   const agentOptions = agents.map(({ userId, name }) => [String(userId), name]);
   const dateRange = formatCalendarRange(query.from, query.to);
   if (query.agent && !agentOptions.some(([id]) => id === query.agent)) {
-    agentOptions.push([query.agent, `Account #${query.agent}`]);
+    agentOptions.push([query.agent, 'Selected agent']);
   }
   return <div className="space-y-2">
     <form onSubmit={onSearch} className="flex items-end gap-2">

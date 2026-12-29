@@ -1,4 +1,5 @@
 import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
+import { formatAccountNumber } from '../../../backend/shared/accountNumber.js';
 import { Bell, Eye, RotateCcw, Trash2, X } from 'lucide-react';
 import { canChangeJobRecruitmentStage, JOB_LISTING_STATUS_LABELS, JOB_RECRUITMENT_COMMENT_LIMIT, JOB_RECRUITMENT_STAGES, normalizeJobCountry } from '../../../backend/shared/jobListings.js';
 import { ListRowsSkeleton } from '../../../frontend/src/components/common/LoadingSkeleton';
@@ -159,7 +160,7 @@ export default function JobApplicantPreview({ applicant, onClose, onUpdated }) {
             : !application ? <ListRowsSkeleton label="Loading applicant details" /> : <>
               <dl className="grid grid-cols-2 gap-3 wrap-anywhere text-sm sm:grid-cols-3">
                 {[
-                  ['Account', `${application.accountName || application.name} (#${application.userId})`],
+                  ['Account', `${application.accountName || application.name}${application.accountNumber ? ` (${formatAccountNumber(application.accountNumber)})` : ''}`],
                   ['Email', application.email && <a key="email" href={`mailto:${application.email}`} className="text-theme-primary underline dark:text-theme-dark-accent">{application.email}</a>],
                   ['Phone', application.phone && <a key="phone" href={`tel:${application.phone}`} className="underline">{application.phone}</a>],
                   ['Country', countryCode && countryNames.of(countryCode)],
@@ -231,7 +232,7 @@ export default function JobApplicantPreview({ applicant, onClose, onUpdated }) {
                       <span className="font-semibold">{JOB_RECRUITMENT_STAGES[update.stage]}</span>
                       <time dateTime={update.createdAt} className="text-xs text-slate-600 dark:text-zinc-400">{formatUtcTimestamp(update.createdAt)}</time>
                     </div>
-                    <p className="text-xs text-slate-600 dark:text-zinc-400">{jobActorLabel(update.actorId, update.actorName)}</p>
+                    <p className="text-xs text-slate-600 dark:text-zinc-400">{jobActorLabel(update.actorId, update.actorName, update.actorAccountNumber)}</p>
                     {update.comment && <p className="mt-1 whitespace-pre-wrap wrap-anywhere">{update.comment}</p>}
                   </li>)}
                 </ul>

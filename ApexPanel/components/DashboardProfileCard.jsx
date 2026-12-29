@@ -1,4 +1,5 @@
 import { useEffect, useId, useRef, useState } from 'react';
+import { formatAccountNumber } from '../../backend/shared/accountNumber.js';
 import { ArrowRight, CheckCircle2, ShieldCheck, UserRound, X } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import DashboardToolbarAction from './DashboardToolbarAction';
@@ -80,7 +81,7 @@ export default function DashboardProfileCard({ user, profileTo, profileActive })
               </span>
               {user.emailVerified === true && <span className="inline-flex items-center gap-1 font-medium text-emerald-700 dark:text-emerald-300"><CheckCircle2 aria-hidden="true" className="size-3.5" /> Email verified</span>}
               {user.emailVerified === false && <span className="font-medium text-slate-600 dark:text-zinc-400">Email unverified</span>}
-              {user.id != null && <span className="text-slate-500 dark:text-zinc-400">Account #{user.id}</span>}
+              {user.accountNumber && <span className="text-slate-500 dark:text-zinc-400">Account {formatAccountNumber(user.accountNumber)}</span>}
             </div>
           </div>
           <button type="button" onClick={close} aria-label="Close profile" className="grid size-8 shrink-0 cursor-pointer place-items-center rounded-lg text-slate-500 hover:bg-slate-200 focus-visible:outline-2 focus-visible:outline-cyan-600 dark:text-zinc-400 dark:hover:bg-zinc-800">

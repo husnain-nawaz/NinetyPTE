@@ -1,4 +1,6 @@
 import { In } from 'typeorm';
+import { accountKeyFromNumber, accountNumberFor } from '../../shared/accountNumber.js';
+import { findAccountIdsByNumber } from '../auth/accountNumbers.model.js';
 import { getDataSource } from '../../config/database.js';
 import { scalarFields } from '../../database/parameters.js';
 import { ensureTables } from '../../database/schema.js';
@@ -76,22 +78,25 @@ function readFilters(query) {
   };
 }
 
-async function findSearchedCustomer(search) {
-  if (!search.includes('@')) return null;
+async function findSearchedCustomers(search) {
+  if (accountKeyFromNumber(search)) return findAccountIdsByNumber(search);
+  if (!search.includes('@')) return [];
   const users = (await getDataSource('auth')).getRepository(User);
   const customer = await users.findOne({
     select: { id: true },
     where: { email: search.toLowerCase() },
   });
-  return customer?.id ?? null;
+  return customer ? [customer.id] : [];
 }
 
 async function addCustomers(payments) {
   if (!payments.length) return payments;
   const users = (await getDataSource('auth')).getRepository(User);
   const ids = [...new Set(payments.map(({ userId }) => userId))];
-  const records = await users.find({ select: { id: true, name: true, email: true }, where: { id: In(ids) } });
-  const customers = new Map(records.map((record) => [Number(record.id), record]));
+  const records = await users.find({ select: { id: true, accountNumberKey: true, name: true, email: true }, where: { id: In(ids) } });
+  const customers = new Map(records.map(({ accountNumberKey, ...record }) => [record.id, {
+    ...record, accountNumber: accountNumberFor({ id: record.id, accountNumberKey }),
+  }]));
   return payments.map(({ createdAtEpoch, ...payment }) => ({
     ...payment,
     createdAt: createdAtEpoch == null ? null : new Date(Number(createdAtEpoch) * 1000).toISOString(),
@@ -99,12 +104,15 @@ async function addCustomers(payments) {
   }));
 }
 
-function filterPayments(query, filters, customerId) {
+function filterPayments(query, filters, customerIds) {
   const { dateFrom, before, status, currency, search } = filters;
   if (dateFrom) query.andWhere('payment.created_at >= :dateFrom', scalarFields({ dateFrom }));
   if (before) query.andWhere('payment.created_at < :before', scalarFields({ before }));
   if (status) query.andWhere('payment.status = :status', scalarFields({ status }));
   if (currency) query.andWhere(currencyColumn + ' = :currency', scalarFields({ currency }));
+  if (accountKeyFromNumber(search)) {
+    return query.andWhere(customerIds.length ? 'payment.user_id IN (:...customerIds)' : '1 = 0', { customerIds });
+  }
   if (search) {
     const number = readCommerceRecordId(search.replace(/^#/, ''));
     const clauses = [];
@@ -113,15 +121,16 @@ function filterPayments(query, filters, customerId) {
       clauses.push('payment.id = :number', 'payment.user_id = :number');
       parameters.number = number;
     }
-    if (customerId) {
-      clauses.push('payment.user_id = :customerId');
-      parameters.customerId = customerId;
+    if (customerIds.length) {
+      clauses.push('payment.user_id IN (:...customerIds)');
     }
     if (search.length <= 120) {
       clauses.push("payment.provider_ref LIKE :reference ESCAPE '!'");
       parameters.reference = search.replace(/[!%_]/g, '!$&') + '%';
     }
-    query.andWhere(clauses.length ? '(' + clauses.join(' OR ') + ')' : '1 = 0', scalarFields(parameters));
+    query.andWhere(clauses.length ? '(' + clauses.join(' OR ') + ')' : '1 = 0', {
+      ...scalarFields(parameters), ...(customerIds.length && { customerIds }),
+    });
   }
   return query;
 }
@@ -140,11 +149,11 @@ export async function listAdminPayments(query = {}) {
   const filters = readFilters(query);
   const trashed = query.trashed === 'true';
   await ensurePaymentTables();
-  const [source, customerId] = await Promise.all([getDataSource('billing'), findSearchedCustomer(filters.search)]);
+  const [source, customerIds] = await Promise.all([getDataSource('billing'), findSearchedCustomers(filters.search)]);
   const report = await source.transaction('REPEATABLE READ', async (manager) => {
     await manager.query("SET time_zone = '+00:00'");
     const base = manager.getRepository('payment_transactions').createQueryBuilder('payment');
-    const scoped = filterPayments(base.clone(), filters, customerId);
+    const scoped = filterPayments(base.clone(), filters, customerIds);
     if (trashed) scoped.andWhere('payment.trashed_at IS NOT NULL');
     const sources = await scoped.clone().select(providerColumn, 'provider')
       .addSelect('COUNT(*)', 'count')

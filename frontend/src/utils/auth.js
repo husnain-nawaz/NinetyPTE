@@ -493,6 +493,7 @@ export async function restoreOrVerifySession({ force = false } = {}) {
         const isAlreadySynced =
           existing &&
           existing.id === serverUser.id &&
+          existing.accountNumber === serverUser.accountNumber &&
           existing.email === serverUser.email &&
           existing.name === serverUser.name &&
           existing.phoneCode === serverUser.phoneCode &&

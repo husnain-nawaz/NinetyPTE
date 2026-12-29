@@ -3,6 +3,7 @@ import { ensureTables } from '../../database/schema.js';
 import { getDataSource } from '../../config/database.js';
 import { MAX_COMMERCE_INTEGER, readCommerceRecordId } from '../../shared/commerceRecords.js';
 import { findUserById } from '../auth/auth.model.js';
+import { findActiveAccountIdByNumber } from '../auth/accountNumbers.model.js';
 import { EXAM_VOUCHER_TYPES } from './voucherTypes.js';
 
 const voucherCountries = new Intl.DisplayNames(['en'], { type: 'region', fallback: 'none' });
@@ -12,7 +13,7 @@ function voucherError(message, statusCode = 400) {
 }
 
 export async function saveExamVoucherOrder(payload, id = null) {
-  const { userId, examType, countryCode, discountPkr, voucherCode = '' } = payload ?? {};
+  const { userId, accountNumber, examType, countryCode, discountPkr, voucherCode = '' } = payload ?? {};
   const country = typeof countryCode === 'string' ? countryCode.trim().toUpperCase() : '';
   const code = typeof voucherCode === 'string' ? voucherCode.trim() : null;
 
@@ -22,10 +23,11 @@ export async function saveExamVoucherOrder(payload, id = null) {
   if (!Number.isInteger(discountPkr) || discountPkr < 0 || discountPkr > MAX_COMMERCE_INTEGER) {
     throw voucherError('Enter a whole PKR discount amount of zero or more.');
   }
-  const ownerId = id === null ? readCommerceRecordId(userId) : null;
+  let ownerId = null;
   if (id === null) {
     if (!code) throw voucherError('Enter the voucher code supplied for this exam.');
-    if (!ownerId || !await findUserById(ownerId)) throw voucherError('Enter the ID of an existing user.');
+    ownerId = accountNumber === undefined ? readCommerceRecordId(userId) : await findActiveAccountIdByNumber(accountNumber);
+    if (!ownerId || !await findUserById(ownerId)) throw voucherError('Enter the number of an active account.');
   }
 
   await ensureTables('billing', ['exam_voucher_orders']);

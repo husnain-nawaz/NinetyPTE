@@ -1,4 +1,5 @@
 import { Ticket } from 'lucide-react';
+import { accountKeyFromNumber, formatAccountNumber } from '../../../backend/shared/accountNumber.js';
 import { EXAM_VOUCHER_TYPES } from '../../../backend/modules/vouchers/voucherTypes';
 import { MAX_COMMERCE_INTEGER } from '../../../backend/shared/commerceRecords';
 import { countryOptions } from '../../../frontend/src/utils/countryRegions';
@@ -7,7 +8,7 @@ import { fieldClass, labelClass } from '../commerce/recordDisplay';
 
 function initialDraft(record) {
   return {
-    userId: record?.user_id ?? '',
+    accountNumber: formatAccountNumber(record?.accountNumber),
     examType: record?.exam_type ?? EXAM_VOUCHER_TYPES[0],
     countryCode: record?.country_code ?? 'PK',
     discountPkr: record?.discount_pkr ?? 0,
@@ -20,8 +21,8 @@ function VoucherFields({ draft, update, record }) {
     <>
       <div className="grid gap-4 sm:grid-cols-2">
         <label className={labelClass}>
-          User ID
-          <input className={fieldClass} type="number" min="1" max={MAX_COMMERCE_INTEGER} step="1" required readOnly={Boolean(record)} value={draft.userId} onChange={(event) => update('userId', event.target.value)} />
+          Account number
+          <input className={fieldClass} inputMode="numeric" maxLength={13} required={!record} readOnly={Boolean(record)} value={draft.accountNumber} onChange={(event) => update('accountNumber', event.target.value)} />
         </label>
         <label className={labelClass}>
           Exam
@@ -56,19 +57,20 @@ function VoucherFields({ draft, update, record }) {
 }
 
 function prepareSave(draft, record) {
+  if (!record && !accountKeyFromNumber(draft.accountNumber)) return { error: 'Enter a valid 12-digit account number.' };
   const fields = {
     examType: draft.examType,
     countryCode: draft.countryCode,
     discountPkr: Number(draft.discountPkr),
     voucherCode: draft.voucherCode.trim(),
-    ...(!record && { userId: Number(draft.userId) }),
+    ...(!record && { accountNumber: draft.accountNumber.trim() }),
   };
   if (fields.voucherCode) {
     return {
       fields,
       prompt: {
         title: 'Issue voucher?',
-        description: `This will mark the voucher order for user #${draft.userId} as issued.`,
+        description: draft.accountNumber ? `This will issue the voucher for account ${formatAccountNumber(draft.accountNumber.trim().replace(/^#/, ''))}.` : 'This will issue the voucher for this order.',
         confirmLabel: 'Issue voucher',
         icon: Ticket,
       },

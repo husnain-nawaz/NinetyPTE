@@ -3,6 +3,7 @@ import { CyanBarsLoader } from '../../PTEDashboard/shared/CyanBarsLoader';
 import { Link, useSearchParams } from 'react-router-dom';
 import { ArrowLeft, ArrowUpRight, BookOpen, CreditCard, Headphones, ShieldCheck, UserRound } from 'lucide-react';
 import { isPortalRestricted } from '../../backend/shared/accountAccess.js';
+import { accountKeyFromNumber, formatAccountNumber } from '../../backend/shared/accountNumber.js';
 import { LoadingSkeleton, Shimmer } from '../../frontend/src/components/common/LoadingSkeleton';
 import { fetchDirectoryAccount, fetchUserDashboardRoles } from '../services/apexPanelApi';
 import { formatDateTime, ModerationBadges, PROVIDER_LABELS, UserAvatar, UserRoleBadge } from './UserIdentity';
@@ -25,7 +26,7 @@ const button = 'inline-flex min-h-9 items-center gap-2 rounded-lg border border-
 function useAccountSection(accountId, section = '') {
   const [request, setRequest] = useState(null);
   const [version, setVersion] = useState(0);
-  const validId = /^\d+$/.test(accountId) && Number(accountId) > 0 && Number(accountId) <= 0xffffffff;
+  const validId = Boolean(accountKeyFromNumber(accountId)) || (/^\d+$/.test(accountId) && Number(accountId) > 0 && Number(accountId) <= 0xffffffff);
   useEffect(() => {
     if (!validId) return;
     const controller = new AbortController();
@@ -35,7 +36,7 @@ function useAccountSection(accountId, section = '') {
     );
     return () => controller.abort();
   }, [accountId, section, validId, version]);
-  if (!validId) return { error: { message: 'Invalid user ID.' } };
+  if (!validId) return { error: { message: 'Invalid account number.' } };
   return {
     ...request,
     refresh: () => { setRequest(null); setVersion((value) => value + 1); },
@@ -87,7 +88,7 @@ function Overview({ account, searchParams, canSeeBilling, canSeeSupport, canSeeR
   const request = useWorkspaceRequest(account.id, 'workspace');
   const summary = request.data;
   const fields = [
-    ['User ID', `#${account.id}`],
+    ['Account number', formatAccountNumber(account.accountNumber) || '—'],
     ['Email address', account.email],
     ['Phone', account.phone ? `${account.phoneCode} ${account.phone}` : 'No phone saved'],
     ['Email verification', account.emailVerified ? 'Verified' : 'Unverified'],
@@ -133,7 +134,7 @@ function Overview({ account, searchParams, canSeeBilling, canSeeSupport, canSeeR
               {canSeeSupport && <SummaryLink to={workspaceUrl(searchParams, 'support', 'tickets')}>
                 {summary.openTickets == null ? 'Open ticket count unavailable' : `${summary.openTickets} unresolved tickets`}
               </SummaryLink>}
-              {canSeeReferrals && <SummaryLink to={`?view=referrals&referralAccount=${account.id}`}>Open referral details</SummaryLink>}
+              {canSeeReferrals && <SummaryLink to={`?view=referrals&referralAccount=${account.accountNumber || account.id}`}>Open referral details</SummaryLink>}
             </section>}
           </div>
           {summary.profile && <section className={`${card} space-y-3 p-4 sm:p-5`}>
@@ -267,7 +268,7 @@ export default function UserAccountProfile({ accountId, searchParams, canSeeBill
               <p className={`mt-1 break-all text-sm ${muted}`}>{account.email}</p>
               <div className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-1">
                 <UserRoleBadge role={account.role} isStaff={account.isStaff} />
-                <span className={`text-xs font-semibold tabular-nums ${muted}`}>User #{account.id}</span>
+                {account.accountNumber && <span className={`text-xs font-semibold tabular-nums ${muted}`}>Account {formatAccountNumber(account.accountNumber)}</span>}
                 <ModerationBadges state={account.moderation} />
               </div>
             </>}

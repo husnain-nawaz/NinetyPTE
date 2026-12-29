@@ -5,6 +5,7 @@ export const User = new EntitySchema({
   tableName: 'users',
   columns: {
     id: { type: 'int', unsigned: true, primary: true, generated: 'increment' },
+    accountNumberKey: { name: 'account_number_key', type: 'int', unsigned: true, nullable: true },
     name: { type: 'varchar', length: 120 },
     email: { type: 'varchar', length: 190, unique: true },
     phoneCode: { name: 'phone_code', type: 'varchar', length: 16, nullable: true },
@@ -37,6 +38,7 @@ export const User = new EntitySchema({
     updatedAt: { name: 'updated_at', type: 'timestamp', default: () => 'CURRENT_TIMESTAMP', onUpdate: 'CURRENT_TIMESTAMP', select: false },
   },
   indices: [
+    { name: 'idx_users_account_number_key', columns: ['accountNumberKey'] },
     { name: 'idx_users_referrer', columns: ['referrerUserId', 'id'] },
     { name: 'uq_users_referral_code', columns: ['referralCode'], unique: true },
   ],

@@ -1,4 +1,5 @@
 import { In, IsNull, Not } from 'typeorm';
+import { accountKeyFromNumber, accountNumberFor } from '../../shared/accountNumber.js';
 import { isCustomRolePermission } from '../../shared/dashboardPermissions.js';
 import { getDataSource } from '../../config/database.js';
 import { ensureTables } from '../../database/schema.js';
@@ -156,18 +157,22 @@ export async function listDashboardRoleUsers(roleId, { search, page }) {
   }
   if (search) {
     const lookup = search.replace(/^#/, '');
+    const accountKey = accountKeyFromNumber(lookup);
     const id = /^\d+$/.test(lookup) && Number(lookup) > 0 && Number(lookup) <= 0xffffffff ? Number(lookup) : null;
-    query.andWhere("(user.id = :id OR LOCATE(:search, CONCAT_WS(' ', user.name, user.email)) > 0)", { id, search });
+    if (accountKey) query.andWhere('(user.accountNumberKey = :accountKey OR (user.accountNumberKey IS NULL AND user.id = :accountKey))', { accountKey });
+    else query.andWhere("(user.id = :id OR LOCATE(:search, CONCAT_WS(' ', user.name, user.email)) > 0)", { id, search });
   } else {
     query.andWhere('assignment.user_id IS NOT NULL');
   }
 
   const pageSize = 20;
-  const items = await query.select(['user.id AS id', 'user.name AS name', 'user.email AS email'])
+  const items = await query.select(['user.id AS id', 'user.accountNumberKey AS accountNumberKey', 'user.name AS name', 'user.email AS email'])
     .addSelect('assignment.user_id IS NOT NULL', 'assigned')
     .orderBy('user.name', 'ASC').addOrderBy('user.id', 'ASC')
     .limit(pageSize + 1).offset((page - 1) * pageSize).getRawMany();
-  return { items: items.slice(0, pageSize).map((user) => ({ ...user, assigned: Boolean(Number(user.assigned)) })), hasMore: items.length > pageSize };
+  return { items: items.slice(0, pageSize).map(({ accountNumberKey, assigned, ...user }) => ({
+    ...user, accountNumber: accountNumberFor({ id: user.id, accountNumberKey }), assigned: Boolean(Number(assigned)),
+  })), hasMore: items.length > pageSize };
 }
 
 export async function listUserDashboardRoles(userId) {

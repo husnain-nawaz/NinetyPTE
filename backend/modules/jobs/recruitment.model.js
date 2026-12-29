@@ -3,7 +3,9 @@ import { In, IsNull } from 'typeorm';
 import { getDataSource } from '../../config/database.js';
 import { parseJsonColumn } from '../../shared/jsonUtils.js';
 import { canChangeJobRecruitmentStage, isJobUuid, JOB_APPLICATION_LIMIT, JOB_RECRUITMENT_STAGES } from '../../shared/jobListings.js';
-import { loadJobActorNames } from './jobHistory.js';
+import { findAccountIdsByNumber, loadAccountNumbers } from '../auth/accountNumbers.model.js';
+import { accountKeyFromNumber } from '../../shared/accountNumber.js';
+import { loadJobActors } from './jobHistory.js';
 import { notifyApplicantOfApplicationChange } from './jobNotices.js';
 import { describeApplicationResume } from './jobResumes.js';
 import { ensureJobTables, getJob, jobApplicationLimitReached, jobStatus } from './jobs.model.js';
@@ -87,7 +89,10 @@ export async function listRecruitmentApplications({ jobId, stage, search, from, 
   if (stage) query.andWhere('application.stage = :stage', { stage });
   if (from) query.andWhere('application.created_at >= :from', { from });
   if (before) query.andWhere('application.created_at < :before', { before });
-  if (search) query.andWhere(`(
+  if (accountKeyFromNumber(search)) {
+    const accountIds = await findAccountIdsByNumber(search);
+    query.andWhere(accountIds.length ? 'application.user_id IN (:...accountIds)' : '1 = 0', { accountIds });
+  } else if (search) query.andWhere(`(
     LOCATE(:search, LOWER(JSON_UNQUOTE(JSON_EXTRACT(application.data_json, '$.name')))) > 0 OR
     LOCATE(:search, LOWER(JSON_UNQUOTE(JSON_EXTRACT(application.data_json, '$.email')))) > 0
   )`, { search: search.toLowerCase() });
@@ -114,23 +119,26 @@ export async function listRecruitmentApplications({ jobId, stage, search, from, 
 async function recruitmentApplicationDetails(source, row) {
   if (!row) return null;
   const details = parseJsonColumn(row.details) ?? {};
-  const [summary, updates] = await Promise.all([
+  const [summary, updates, numbers] = await Promise.all([
     applicationSummary(row, details),
     source.getRepository('job_application_updates').find({
       where: { job_id: row.jobId, user_id: Number(row.userId), recycled_application_id: row.recycleId || IsNull(), notice_title: IsNull() },
       order: { id: 'DESC' }, take: 10,
       select: { id: true, stage: true, comment: true, updated_by: true, created_at: true },
     }),
+    loadAccountNumbers([row.userId]),
   ]);
-  const actorNames = await loadJobActorNames(updates.map(({ updated_by }) => updated_by));
+  const actors = await loadJobActors(updates.map(({ updated_by }) => updated_by));
 
   return {
     ...summary,
+    accountNumber: numbers.get(Number(row.userId)) ?? null,
     submissionId: applicationSubmissionId(details, row.createdAt),
     accountName: details.accountName, phone: details.phone, countryCode: details.countryCode,
     experience: details.experience, pteScore: details.pteScore, notes: details.notes,
     updates: updates.map(({ created_at, updated_by, ...update }) => ({
-      ...update, createdAt: created_at, actorId: updated_by, actorName: actorNames.get(Number(updated_by)) || null,
+      ...update, createdAt: created_at, actorId: updated_by, actorName: actors.get(Number(updated_by))?.name || null,
+      actorAccountNumber: actors.get(Number(updated_by))?.accountNumber ?? null,
     })),
   };
 }

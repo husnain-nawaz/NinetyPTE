@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { formatAccountNumber } from '../../../backend/shared/accountNumber.js';
 import { Link } from 'react-router-dom';
 import { AudioLines, Check, ChevronRight, Download, Eye, File, FileImage, Film, Link2, Link2Off, MousePointer2, Paperclip, RotateCcw, Trash2 } from 'lucide-react';
 import { APEX_PANEL_PATH } from '../../../backend/shared/apexPanel.js';
@@ -159,7 +160,7 @@ export default function FileDetails({ file: selectedFile, onPreview, onQuestionU
           ['Applicant name', file.resume.name],
           ['Website account', file.resume.accountName],
           ['Account email', file.resume.email],
-          ['Account ID', file.resume.userId],
+          ['Account number', formatAccountNumber(file.resume.accountNumber)],
           ['Upload country', file.resume.countryCode ? countryNames.of(file.resume.countryCode) : 'Not detected'],
           ['File format', file.mimeType.split('/').at(-1).toUpperCase()],
         ].map(([name, value]) => <div key={name}>

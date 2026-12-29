@@ -1,4 +1,5 @@
 import { getPortalHomePath, hasDashboardPermission } from '../../shared/dashboardPermissions.js';
+import { accountKeyFromNumber } from '../../shared/accountNumber.js';
 import { getStudentLearningHistory } from '../learning-data/learningDataReset.js';
 import { env } from '../../config/env.js';
 import { asyncHandler, sendError, sendSuccess } from '../../shared/apiResponse.js';
@@ -8,6 +9,7 @@ import { writeAdminAuditLog, writeAuthSecurityLog } from '../logs/logs.model.js'
 import { withSessionDashboardPermissions } from '../roles/roles.model.js';
 import { resolveSignupReferral } from '../promo/promo.model.js';
 import { extractTokenFromRequest } from './auth.middleware.js';
+import { findActiveAccountIdByNumber } from './accountNumbers.model.js';
 import {
   createLocalUser,
   createPasswordResetRequest,
@@ -395,8 +397,11 @@ export const listDeletedUsers = listUsers(true);
 
 const readAccount = (readDetails) => asyncHandler(async (req, res) => {
   res.set('Cache-Control', 'private, no-store');
-  const id = parseDirectoryAccountId(req.params.userId);
-  if (!id) return sendError(res, 'Invalid user ID.');
+  const reference = req.params.userId;
+  const internalId = parseDirectoryAccountId(reference);
+  if (!internalId && !accountKeyFromNumber(reference)) return sendError(res, 'Invalid account number.');
+  const id = internalId ?? await findActiveAccountIdByNumber(reference);
+  if (!id) return sendError(res, 'User account not found.', 404);
   const account = await findDirectoryAccount(id, req.user.role === 'superadmin');
   if (!account) return sendError(res, 'User account not found.', 404);
   return sendSuccess(res, readDetails ? await readDetails(id) : account);

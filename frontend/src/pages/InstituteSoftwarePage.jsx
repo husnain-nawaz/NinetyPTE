@@ -769,7 +769,7 @@ export default function InstituteSoftwarePage() {
               <table className="w-full text-left text-xs min-w-[650px] mt-4">
                 <thead>
                   <tr className="border-b border-slate-200 text-slate-400 font-bold uppercase text-[10px]">
-                    <th className="py-2.5">User ID</th>
+                    <th className="py-2.5">Sample account #</th>
                     <th>Username</th>
                     <th>Status</th>
                     <th>Subscription</th>
@@ -780,11 +780,11 @@ export default function InstituteSoftwarePage() {
                 </thead>
                 <tbody className="divide-y divide-slate-100 text-slate-700 font-medium">
                   {[
-                    { id: '000849833', name: 'student333', status: 'ACTIVE', plan: 'VIP 90-DAYS', expiry: '13-05-2026', logged: 'YES' },
-                    { id: '000837635', name: 'student007', status: 'ACTIVE', plan: 'VIP 60-DAYS', expiry: '11-04-2026', logged: 'YES' },
-                    { id: '000837633', name: 'student006', status: 'ACTIVE', plan: 'VIP 30-DAYS', expiry: '29-03-2026', logged: 'NO' },
-                    { id: '000836858', name: 'student005', status: 'ACTIVE', plan: 'VIP 30-DAYS', expiry: '24-03-2026', logged: 'YES' },
-                    { id: '000836853', name: 'student002', status: 'ACTIVE', plan: 'MOCK UNIT PACK', expiry: 'NO EXPIRY', logged: 'NO' },
+                    { id: '430682045193', name: 'student333', status: 'ACTIVE', plan: 'VIP 90-DAYS', expiry: '13-05-2026', logged: 'YES' },
+                    { id: '711305694268', name: 'student007', status: 'ACTIVE', plan: 'VIP 60-DAYS', expiry: '11-04-2026', logged: 'YES' },
+                    { id: '592407685931', name: 'student006', status: 'ACTIVE', plan: 'VIP 30-DAYS', expiry: '29-03-2026', logged: 'NO' },
+                    { id: '154736928205', name: 'student005', status: 'ACTIVE', plan: 'VIP 30-DAYS', expiry: '24-03-2026', logged: 'YES' },
+                    { id: '843126590472', name: 'student002', status: 'ACTIVE', plan: 'MOCK UNIT PACK', expiry: 'NO EXPIRY', logged: 'NO' },
                   ].map((row, idx) => (
                     <tr key={idx} className="hover:bg-slate-50/80 transition">
                       <td className="py-2.5 font-mono text-cyan-700 font-bold">{row.id}</td>

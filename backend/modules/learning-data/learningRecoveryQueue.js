@@ -1,4 +1,5 @@
 import { getDataSource } from '../../config/database.js';
+import { accountKeyFromNumber, accountNumberFor } from '../../shared/accountNumber.js';
 import { getRecoverySubscriptionHistory } from '../auth/userDirectoryData.js';
 import { ensureSupportTables } from '../support/supportAccess.js';
 import { ensureResetSchema, hasRecoverableLearningRows } from './learningDataReset.js';
@@ -9,8 +10,11 @@ const failure = (message, statusCode = 409) => Object.assign(new Error(message),
 const displayOwner = "IF(r.status = 'restored', COALESCE(r.replacement_user_id, r.user_id), r.user_id)";
 const queueFrom = `FROM learning_recovery_referrals q
   JOIN learning_data_resets r ON r.id = q.reset_id
-  LEFT JOIN users u ON u.id = ${displayOwner}`;
+  LEFT JOIN users u ON u.id = ${displayOwner}
+  LEFT JOIN users replacement ON replacement.id = r.replacement_user_id`;
+const recoveryAccountKey = 'IF(r.user_id > 0, COALESCE(replacement.account_number_key, replacement.id, u.account_number_key, u.id), NULL)';
 const queueFields = `r.id AS resetId, ${displayOwner} AS userId, r.replacement_user_id AS replacementUserId, r.kind, r.status AS resetStatus, r.requested_at AS resetAt,
+  ${recoveryAccountKey} AS accountNumberKey,
   r.purge_at AS deadline, r.restored_at AS restoredAt, r.purged_at AS purgedAt, r.recovery_reference AS recoveryReference,
   COALESCE(u.name, 'Purged profile') AS name, COALESCE(r.recovery_email, u.email) AS email,
   IF(r.user_id > 0, q.case_id, 0) AS caseId, q.reason, q.referred_at AS referredAt,
@@ -29,7 +33,9 @@ const caseMatches = `c.id IS NOT NULL AND c.retention_state = 'active' AND c.cus
   AND NULLIF(TRIM(c.reference), '') IS NOT NULL AND c.updated_at >= r.requested_at`;
 const dueSoon = `(${reviewOpen}) AND r.purge_at <= UTC_TIMESTAMP(3) + INTERVAL 1 DAY`;
 const countViews = { ...queueViews, soon: { where: dueSoon, date: queueViews.active.date } };
-const format = row => ({ ...row, resetId: String(row.resetId), caseId: row.caseId == null ? null : Number(row.caseId) });
+const format = ({ accountNumberKey, ...row }) => ({
+  ...row, accountNumber: accountNumberFor({ accountNumberKey }), resetId: String(row.resetId), caseId: row.caseId == null ? null : Number(row.caseId),
+});
 const caseResetFrom = `FROM support_cases c JOIN users u ON u.email = c.customer_email
   JOIN learning_data_resets r ON ((r.active_user_id = u.id AND u.account_deleted_at IS NULL)
     OR (r.active_profile_user_id = u.id AND u.account_deleted_at = r.requested_at)
@@ -116,6 +122,12 @@ export function recoveryDateRange(dateFrom, dateThrough) {
 
 function addRecoverySearch(conditions, args, search) {
   if (!search) return;
+  const accountKey = accountKeyFromNumber(search);
+  if (accountKey) {
+    conditions.push(`${recoveryAccountKey} = ?`);
+    args.push(accountKey);
+    return;
+  }
   const numeric = /^#?\d{1,20}$/.test(search);
   conditions.push(`(LOCATE(?, u.name) > 0 OR LOCATE(?, COALESCE(r.recovery_email, u.email)) > 0${numeric ? ' OR u.id = ? OR q.case_id = ? OR r.id = ?' : ''})`);
   args.push(search, search);
@@ -231,14 +243,17 @@ export async function getRecoveryArchiveScope(resetId) {
 export async function getRecoveryCaseActivity(resetId, before) {
   await Promise.all([ensureResetSchema(), ensureSupportTables()]);
   const source = await getDataSource('auth');
-  const items = await source.query(`SELECT e.id, e.kind, e.body, e.created_at AS createdAt, e.author_id AS authorId, author.name AS authorName
+  const items = await source.query(`SELECT e.id, e.kind, e.body, e.created_at AS createdAt, e.author_id AS authorId, author.name AS authorName,
+    COALESCE(author.account_number_key, author.id) AS authorAccountKey
     ${queueFrom}
     JOIN support_cases c ON c.id = q.case_id AND c.customer_email = COALESCE(r.recovery_email, u.email)
     JOIN support_case_events e ON e.case_id = c.id
     LEFT JOIN users author ON author.id = e.author_id
     WHERE r.id = ?${before ? ' AND e.id < ?' : ''} ORDER BY e.id DESC LIMIT 26`, before ? [resetId, before] : [resetId]);
   const nextBefore = items.length > 25 ? items[24].id : null;
-  return { items: items.slice(0, 25), nextBefore };
+  return { items: items.slice(0, 25).map(({ authorAccountKey, ...item }) => ({
+    ...item, authorAccountNumber: accountNumberFor({ accountNumberKey: authorAccountKey }),
+  })), nextBefore };
 }
 
 export async function getRecoveryDecisions(resetId, page) {
@@ -251,11 +266,14 @@ export async function getRecoveryDecisions(resetId, page) {
   const totalPages = Math.max(1, Math.ceil(total / pageSize));
   const current = Math.min(page, totalPages);
   const items = total ? await source.query(`SELECT CAST(d.id AS CHAR) AS id, d.action, d.reason,
-    d.actor_id AS actorId, actor.name AS actorName, d.created_at AS createdAt
+    d.actor_id AS actorId, actor.name AS actorName, d.created_at AS createdAt,
+    COALESCE(actor.account_number_key, actor.id) AS actorAccountKey
     FROM learning_recovery_decisions d LEFT JOIN users actor ON actor.id = d.actor_id
     JOIN learning_data_resets r ON r.id = d.reset_id AND r.user_id > 0
     WHERE d.reset_id = ? ORDER BY d.id DESC LIMIT ? OFFSET ?`, [resetId, pageSize, (current - 1) * pageSize]) : [];
-  return { items, total, totalPages, page: current, pageSize };
+  return { items: items.map(({ actorAccountKey, ...item }) => ({
+    ...item, actorAccountNumber: accountNumberFor({ accountNumberKey: actorAccountKey }),
+  })), total, totalPages, page: current, pageSize };
 }
 
 export async function getRecoveryResetHistory(resetId, page) {

@@ -41,11 +41,11 @@ function ReferralAccounts({ filters, setFilters, onPreview }) {
       {totals.error}<button type="button" className={promotionSecondary} onClick={() => setAttempt(attempt + 1)}>Retry totals</button>
     </p>}
     <section className={`${promotionPanel} overflow-hidden`} aria-label="Referral accounts">
-      <ReferralSearch filters={filters} onChange={setFilters} label="Search referral accounts" placeholder="Name, email, account ID or referral code" status />
+      <ReferralSearch filters={filters} onChange={setFilters} label="Search referral accounts" placeholder="Name, email, account # or referral code" status />
       <ReferralTable title="Referral accounts" columns={['Account', 'Referral code', 'Invited', 'Converted', 'Reward days', 'Current access', 'Preview']}
         records={records} empty={Object.values(filters).some(Boolean) ? 'No referral accounts match these filters.' : 'Accounts appear here after someone signs up through their referral link.'}>
         {(account) => <tr key={account.id}>
-          <td className={cell}><AccountIdentity account={account} detailsTo={referralPageUrl(account.id)} /></td>
+          <td className={cell}><AccountIdentity account={account} detailsTo={referralPageUrl(account.accountNumber)} /></td>
           <td className={`${cell} font-mono text-xs`}>{account.referralCode}</td>
           <td className={cell}>{account.totalInvited}</td>
           <td className={cell}>{account.converted}</td>
@@ -53,7 +53,7 @@ function ReferralAccounts({ filters, setFilters, onPreview }) {
             <p className={`text-xs ${muted}`}>{account.referral.totalDays} earned · {rewardLabel[account.referral.status]}</p></td>
           <td className={cell}><p className="font-semibold">{accessLabel(account.subscription)}</p>
             {account.subscription && <p className={`text-xs ${muted}`}>Until {referralDate(account.subscription.expiresAt)}</p>}</td>
-          <td className={cell}><AccountPreviewButton account={account} onClick={() => onPreview(account.id)} /></td>
+          <td className={cell}><AccountPreviewButton account={account} onClick={() => onPreview(account.accountNumber)} /></td>
         </tr>}
       </ReferralTable>
     </section>

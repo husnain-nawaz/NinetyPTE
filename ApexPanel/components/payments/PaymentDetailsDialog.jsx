@@ -1,4 +1,5 @@
 import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
+import { formatAccountNumber } from '../../../backend/shared/accountNumber.js';
 import { Shimmer } from '../../../frontend/src/components/common/LoadingSkeleton';
 import { Receipt, X } from 'lucide-react';
 import { formatAmount, formatPaymentDate, formatProvider, paymentButton, paymentInput, paymentStatuses } from './paymentDisplay';
@@ -59,7 +60,7 @@ export default function PaymentDetailsDialog({ transaction, canConfirm, onConfir
   const customer = payment.customer;
   const records = [
     ['Customer', customer?.name],
-    ['Customer ID', '#' + payment.userId],
+    ['Account number', formatAccountNumber(payment.customer?.accountNumber) || '—'],
     ['Email', customer?.email],
     ['Plan', payment.planName],
     ['Plan code', payment.planCode],

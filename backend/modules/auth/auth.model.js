@@ -4,6 +4,7 @@ import { ensureTables, readWithSchemaRecovery } from '../../database/schema.js';
 import { getDataSource } from '../../config/database.js';
 import { env } from '../../config/env.js';
 import { isPortalRestricted } from '../../shared/accountAccess.js';
+import { accountKeyFromNumber, accountNumberFor } from '../../shared/accountNumber.js';
 import { APEX_PANEL_NAME, APEX_PANEL_PROFILE_PATH } from '../../shared/apexPanel.js';
 import { SIGNUP_REFERRAL_PREFIX } from '../../shared/referralRewards.js';
 import { ensureDashboardRoleTables } from '../roles/roles.model.js';
@@ -33,6 +34,7 @@ function accountIdentity(row) {
   const profilePhoto = row.role === 'superadmin' && row.profilePhotoKey;
   return {
     id: row.id,
+    accountNumber: accountNumberFor(row),
     name: row.role === 'superadmin' && row.name === 'Super Admin' ? DEFAULT_ADMIN_NAME : row.name,
     email: row.email,
     phoneCode: row.phoneCode || '+92',
@@ -179,8 +181,8 @@ export async function getDashboardMediaOwnerId(user) {
 }
 
 function websiteAdministratorDetails(row) {
-  const { id, name, email } = accountIdentity(row);
-  return { id, name, email, version: row.moderationVersion };
+  const { id, accountNumber, name, email } = accountIdentity(row);
+  return { id, accountNumber, name, email, version: row.moderationVersion };
 }
 
 function administratorChangeError(message, statusCode = 409) {
@@ -326,7 +328,7 @@ const USER_SORT_OPTIONS = new Map([
 ]);
 
 const directoryColumns = [
-  'user.id', 'user.name', 'user.email', 'user.phoneCode', 'user.phone', 'user.avatarUrl',
+  'user.id', 'user.accountNumberKey', 'user.name', 'user.email', 'user.phoneCode', 'user.phone', 'user.avatarUrl',
   'user.authProvider', 'user.role', 'user.emailVerified',
 ];
 const moderationColumns = [
@@ -429,8 +431,10 @@ export async function listAdminUsers({
   const cleanSearch = String(search || '').trim().toLowerCase().slice(0, 120);
   if (cleanSearch) {
     const id = parseDirectoryAccountId(cleanSearch.replace(/^#/, ''));
+    const accountKey = accountKeyFromNumber(cleanSearch);
     const q = `%${cleanSearch.replace(/[!%_]/g, '!$&')}%`;
-    if (id && cleanSearch.startsWith('#')) qb.andWhere('user.id = :id', { id });
+    if (accountKey) qb.andWhere('(user.accountNumberKey = :accountKey OR (user.accountNumberKey IS NULL AND user.id = :accountKey))', { accountKey });
+    else if (id && cleanSearch.startsWith('#')) qb.andWhere('user.id = :id', { id });
     else qb.andWhere(`(LOWER(user.name) LIKE :q ESCAPE '!' OR LOWER(user.email) LIKE :q ESCAPE '!'
       OR CONCAT(COALESCE(user.phoneCode, ''), COALESCE(user.phone, '')) LIKE :q ESCAPE '!'
       OR user.id = :id)`, { q, id });

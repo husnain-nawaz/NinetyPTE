@@ -1,13 +1,14 @@
 import { getDataSource } from '../../config/database.js';
 import { ensureTables, readWithSchemaRecovery } from '../../database/schema.js';
 import { SIGNUP_REFERRAL_PREFIX } from '../../shared/referralRewards.js';
+import { accountNumberFor } from '../../shared/accountNumber.js';
 import { getPremiumBillingSource, readPremiumAccounts } from '../billing/premiumAccess.model.js';
 import { readAccountOrders } from '../payments/paymentHistory.model.js';
 
 const PAGE_SIZE = 20;
 const BATCH_SIZE = 40;
 const placeholders = (values) => values.map(() => '?').join(', ');
-const accountColumns = `id, name, email, phone, phone_code AS phoneCode, created_at AS signedUpAt, last_login_at AS lastLoginAt, auth_provider AS authProvider,
+const accountColumns = `id, account_number_key AS accountNumberKey, name, email, phone, phone_code AS phoneCode, created_at AS signedUpAt, last_login_at AS lastLoginAt, auth_provider AS authProvider,
   referrer_user_id AS referrerId, signup_referral_code AS signupReferralCode`;
 
 const byId = (rows) => new Map(rows.map((row) => [Number(row.id), row]));
@@ -15,8 +16,9 @@ const currentAccount = 'account_deleted_at IS NULL';
 const usedReferralLink = `(owner.referral_first_used_at IS NOT NULL OR EXISTS (
   SELECT 1 FROM users signup WHERE signup.referrer_user_id = owner.id
 ))`;
-const textMatches = (account, search, code) => [String(account.id), account.name, account.email, code]
-  .some((field) => field?.toLowerCase().includes(search));
+const textMatches = (account, search, code) => [String(account.id), accountNumberFor(account), account.name, account.email, code]
+  .some((field) => field?.toLowerCase().includes(search.replace(/^#(?=\d+$)/, '')));
+const accountDetails = ({ accountNumberKey, ...account }) => ({ ...account, accountNumber: accountNumberFor({ id: account.id, accountNumberKey }) });
 
 async function dataSources() {
   const [auth, billing] = await Promise.all([getDataSource('auth'), getPremiumBillingSource()]);
@@ -38,7 +40,7 @@ function pageOf(items) {
 
 function accountSummary(account, legacyCode, access, invited = 0) {
   const { referral, subscription, paidSubscription, subscriptions, timeline } = access;
-  return { ...account, referralCode: account.referralCode ?? legacyCode?.referralCode ?? null, totalInvited: Number(invited),
+  return { ...accountDetails(account), referralCode: account.referralCode ?? legacyCode?.referralCode ?? null, totalInvited: Number(invited),
     converted: timeline.length, subscription, paidSubscription, latestPlan: subscriptions[0] ?? null, referral };
 }
 
@@ -100,10 +102,10 @@ export async function readReferralAccount(id) {
   const [legacy, access, counts, upstream] = await Promise.all([
     legacyReferralCodes(used && !referralCode ? [id] : []),
     readPremiumAccounts([id]), countInvitees(auth, [id]),
-    account.referrerId ? authRead(auth, `SELECT id, name, email FROM users WHERE ${currentAccount} AND id = ?`, [account.referrerId]) : [],
+    account.referrerId ? authRead(auth, `SELECT id, account_number_key AS accountNumberKey, name, email FROM users WHERE ${currentAccount} AND id = ?`, [account.referrerId]) : [],
   ]);
   const member = access.get(Number(id));
-  return { ...accountSummary(account, legacy.get(Number(id)), member, counts.get(Number(id))?.total), referredBy: upstream[0] ?? null,
+  return { ...accountSummary(account, legacy.get(Number(id)), member, counts.get(Number(id))?.total), referredBy: upstream[0] ? accountDetails(upstream[0]) : null,
     subscriptions: member.subscriptions };
 }
 
@@ -139,7 +141,7 @@ export async function listReferralInvitees(id, { beforeId, search, conversion, p
       const converted = Boolean(orders.length || award);
       if ((conversion === 'converted' && !converted) || (conversion === 'unconverted' && converted) ||
           (plan && !orders.some(({ planCode }) => planCode === plan) && award?.planCode !== plan)) continue;
-      matches.push({ ...account, converted, paidOrders: orders.length, latestPayment: orders[0] ?? null, award });
+      matches.push({ ...accountDetails(account), converted, paidOrders: orders.length, latestPayment: orders[0] ?? null, award });
     }
     if (rows.length < BATCH_SIZE) break;
     cursor = rows.at(-1).id;
@@ -156,7 +158,7 @@ export async function listReferralRewards(id, { beforeId }) {
   const rows = member.timeline.filter(({ paymentId }) => !beforeId || paymentId < beforeId)
     .sort((a, b) => b.paymentId - a.paymentId).slice(0, PAGE_SIZE + 1);
   const ids = [...new Set(rows.map(({ referredId }) => referredId).filter(Boolean))];
-  const contacts = ids.length ? byId(await authRead(auth, `SELECT id, name, email FROM users
-    WHERE ${currentAccount} AND id IN (${placeholders(ids)})`, ids)) : new Map();
+  const contacts = ids.length ? byId((await authRead(auth, `SELECT id, account_number_key AS accountNumberKey, name, email FROM users
+    WHERE ${currentAccount} AND id IN (${placeholders(ids)})`, ids)).map(accountDetails)) : new Map();
   return pageOf(rows.map((row) => ({ ...row, id: row.paymentId, invitee: contacts.get(Number(row.referredId)) ?? null })));
 }

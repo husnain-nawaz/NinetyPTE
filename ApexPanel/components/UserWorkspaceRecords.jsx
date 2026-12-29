@@ -119,8 +119,8 @@ const fieldNames = {
   skill: 'Skill', track: 'Exam track', duration: 'Time spent', aiScored: 'Scoring', score: 'Score', model: 'Scoring model',
   completedAt: 'Completed at', startsAt: 'Starts', expiresAt: 'Expires', recordedStatus: 'Recorded status',
   planCode: 'Plan code', provider: 'Payment provider', amount: 'Amount', discount: 'Discount', archivedAt: 'Archived at',
-  country: 'Country', code: 'Voucher code', sessionId: 'Mock session ID', actorId: 'Administrator / staff ID', client: 'Browser identification',
-  referrerId: 'Referrer user ID', referredId: 'Invited user ID', addedRoles: 'Role IDs added', removedRoles: 'Role IDs removed',
+  country: 'Country', code: 'Voucher code', sessionId: 'Mock session ID', actorAccountNumber: 'Staff account number', client: 'Browser identification',
+  addedRoles: 'Role IDs added', removedRoles: 'Role IDs removed',
   previousStatus: 'Previous status', newStatus: 'New status',
   redeemedAt: 'Redeemed at', totalLimit: 'Total limit at recording', perUserLimit: 'Per-user limit at recording',
   audience: 'Eligible accounts',
@@ -147,6 +147,7 @@ function displayField(key, value, row, section) {
   if (key === 'audience') return DISCOUNT_AUDIENCES[value] ?? value;
   if (key === 'track') return trackLabel(value);
   if (key === 'id' || key.endsWith('Id')) return `#${value}`;
+  if (key === 'actorAccountNumber') return `#${value}`;
   if (key === 'date' || key.endsWith('At')) return formatDateTime(value);
   if (key === 'duration') return secondsLabel(value);
   if (key === 'aiScored') return Number(value) ? 'AI scored' : 'Other scoring';
@@ -256,7 +257,7 @@ function RecordDetail({ account, config, recordId, back, recovery, archivePath, 
     ? answers.filter((answer) => answer?.recordedAudio && Number.isInteger(answer.question)) : [];
   const relatedMock = archivePath
     ? `${workspaceUrl(searchParams, 'learning', 'mocks')}&record=${row?.sessionId}`
-    : `?view=users&account=${account.id}&tab=learning&section=mocks&record=${row?.sessionId}${recovery ? '&recovery=1' : ''}`;
+    : `?view=users&account=${searchParams.get('account') || account.id}&tab=learning&section=mocks&record=${row?.sessionId}${recovery ? '&recovery=1' : ''}`;
   useEffect(() => {
     titleRef.current?.focus({ preventScroll: true });
     titleRef.current?.scrollIntoView({ block: 'nearest' });
