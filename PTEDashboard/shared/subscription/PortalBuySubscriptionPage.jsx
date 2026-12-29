@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { checkoutAmounts, CHECKOUT_PRICES_PKR } from '../../../backend/shared/subscriptionCheckout';
+import { Shimmer } from '../../../frontend/src/components/common/LoadingSkeleton.jsx';
 import PricingPromotionNotice from '../../../frontend/src/promotions/PricingPromotionNotice.jsx';
 import usePricingPromotion from '../../../frontend/src/promotions/usePricingPromotion.js';
 import useSubscriptionOffer from './useSubscriptionOffer.js';
@@ -78,7 +79,7 @@ const FEATURE_ICON_MAP = {
   target: { Icon: Target, cls: 'bg-[#fef3ea] text-[#e07a2f]' },
 };
 
-function PlanOptionCard({ plan, discount, onSelect }) {
+function PlanOptionCard({ plan, discount, pricePending, onSelect }) {
   const theme = PLAN_THEME_STYLES[plan.theme] || PLAN_THEME_STYLES.teal;
   const { amount, subtotal, amountSaved } = checkoutAmounts(CHECKOUT_PRICES_PKR[plan.id], discount?.discountType, discount?.discountValue);
   const [whole, cents] = amount.split('.');
@@ -107,19 +108,29 @@ function PlanOptionCard({ plan, discount, onSelect }) {
             </span>
           </div>
 
-          {amount !== subtotal && <del className="mt-4 block text-center text-xs font-medium text-slate-500"><span className="sr-only">Original price </span>PKR {subtotal}</del>}
-          <div className={`${amount === subtotal ? 'mt-4' : 'mt-0.5'} flex items-baseline justify-center gap-1 text-slate-700`}>
-            <span className="text-[11px] font-semibold uppercase tracking-wide text-slate-500">
-              PKR
-            </span>
-            <span className="text-3xl font-extrabold tracking-tight text-slate-800">
-              {whole}
-            </span>
-            <span className="text-xs font-bold text-slate-500">.{cents}</span>
+          <div className="mt-4">
+            {pricePending ? (
+              <div aria-hidden="true" className="grid justify-items-center gap-0.5">
+                <div className="flex h-4 items-center"><Shimmer className="h-3 w-20" /></div>
+                <div className="flex h-9 items-center"><Shimmer className="h-6 w-28" /></div>
+                <div className="flex h-4 items-center"><Shimmer className="h-3 w-32" /></div>
+              </div>
+            ) : <>
+              {amount !== subtotal && <del className="block text-center text-xs font-medium text-slate-500"><span className="sr-only">Original price </span>PKR {subtotal}</del>}
+              <div className={`${amount === subtotal ? '' : 'mt-0.5'} flex items-baseline justify-center gap-1 text-slate-700`}>
+                <span className="text-[11px] font-semibold uppercase tracking-wide text-slate-500">
+                  PKR
+                </span>
+                <span className="text-3xl font-extrabold tracking-tight text-slate-800">
+                  {whole}
+                </span>
+                <span className="text-xs font-bold text-slate-500">.{cents}</span>
+              </div>
+              {amount !== subtotal && (
+                <p className="mt-0.5 text-center text-xs font-semibold text-emerald-800">Save PKR {amountSaved}{discount.discountType === 'percent' && ` (${Number(discount.discountValue)}% off)`}</p>
+              )}
+            </>}
           </div>
-          {amount !== subtotal && (
-            <p className="mt-0.5 text-center text-xs font-semibold text-emerald-800">Save PKR {amountSaved}{discount.discountType === 'percent' && ` (${Number(discount.discountValue)}% off)`}</p>
-          )}
 
           <div
             className={`mt-5 space-y-2.5 text-xs text-slate-600 ${
@@ -297,6 +308,8 @@ export default function PortalBuySubscriptionPage({ syncCoreMode = false }) {
   const unavailablePromotion = (shouldCheckOffer && offerError) || (usePromotion && !selectedOffer && !discount && promotionError);
   const displayedDiscount = checkoutOrder ? checkoutOrder.discount : orderDiscount;
   const recommendedPlan = SUBSCRIPTION_PLANS.find(({ id }) => id === offer?.recommendedPlanCode);
+  const showingOfferBanner = activeTab === 'subscription' && (checkingOffer || (offer && hiddenOfferId !== offer.offerId));
+  const pricePending = activeTab === 'subscription' && useOffer && checkingOffer && !discount;
 
   function clearCheckoutDiscounts() {
     setDiscount(null);
@@ -467,20 +480,32 @@ export default function PortalBuySubscriptionPage({ syncCoreMode = false }) {
               )}
             </PricingPromotionNotice>
           )}
-          {offer && hiddenOfferId !== offer.offerId && activeTab === 'subscription' && (
-            <section aria-label={offer.name} className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-200 bg-white px-4 py-3">
-              <div>
-                <h2 className="text-sm font-semibold">{offer.name} · {Number(offer.discountValue)}% off eligible plans</h2>
-                {recommendedPlan && <p className="mt-0.5 text-xs text-slate-600">Suggested plan {recommendedPlan.badge}</p>}
-              </div>
-              <div className="flex items-center gap-1">
-                <button type="button" aria-pressed={Boolean(offerApplied)} onClick={toggleOffer} className="min-h-9 rounded-lg px-3 py-1.5 text-xs font-semibold text-[#0b4a7b] underline">
-                  {offerApplied ? 'Remove offer' : 'Apply offer'}
-                </button>
-                <button type="button" aria-label="Hide this offer" title="Hide this offer" className="grid size-11 shrink-0 cursor-pointer place-items-center rounded-lg text-slate-600 hover:bg-slate-100" onClick={hideOffer}>
-                  <X aria-hidden="true" className="size-4" />
-                </button>
-              </div>
+          {showingOfferBanner && (
+            <section aria-label={checkingOffer ? 'Loading subscription offer' : offer.name} role={checkingOffer ? 'status' : undefined}
+              className="flex flex-col gap-3 rounded-xl border border-slate-200 bg-white px-4 py-3 sm:flex-row sm:items-center sm:justify-between">
+              {checkingOffer ? <>
+                <div className="min-w-0">
+                  <div className="flex min-h-5 items-center max-[360px]:min-h-10"><Shimmer className="h-3.5 w-64 max-w-full" /></div>
+                  <div className="mt-0.5 flex h-4 items-center"><Shimmer className="h-3 w-32" /></div>
+                </div>
+                <div className="flex items-center gap-1 self-end sm:self-auto">
+                  <Shimmer className="mx-3 h-3 w-16" />
+                  <span className="grid size-11 place-items-center"><Shimmer className="size-4" /></span>
+                </div>
+              </> : <>
+                <div className="min-w-0">
+                  <h2 className="text-sm font-semibold max-[360px]:min-h-10">{offer.name} · {Number(offer.discountValue)}% off eligible plans</h2>
+                  {recommendedPlan && <p className="mt-0.5 text-xs text-slate-600">Suggested plan {recommendedPlan.badge}</p>}
+                </div>
+                <div className="flex shrink-0 items-center gap-1 self-end sm:self-auto">
+                  <button type="button" aria-pressed={Boolean(offerApplied)} onClick={toggleOffer} className="min-h-9 rounded-lg px-3 py-1.5 text-xs font-semibold text-[#0b4a7b] underline">
+                    {offerApplied ? 'Remove offer' : 'Apply offer'}
+                  </button>
+                  <button type="button" aria-label="Hide this offer" title="Hide this offer" className="grid size-11 shrink-0 cursor-pointer place-items-center rounded-lg text-slate-600 hover:bg-slate-100" onClick={hideOffer}>
+                    <X aria-hidden="true" className="size-4" />
+                  </button>
+                </div>
+              </>}
             </section>
           )}
           {requestedOffer && useOffer && offerError && <p className="text-xs text-slate-600">{offerError}</p>}
@@ -494,6 +519,7 @@ export default function PortalBuySubscriptionPage({ syncCoreMode = false }) {
                 key={plan.id}
                 plan={plan}
                 discount={planDiscount(plan.id)}
+                pricePending={pricePending}
                 onSelect={(chosen) => {
                   setCheckoutKey(null);
                   setCheckoutOrder(null);
