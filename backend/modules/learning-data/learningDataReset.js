@@ -348,7 +348,7 @@ async function purgeRecordings(source, where, args) {
   for (const { id } of rows) {
     await source.transaction(async manager => {
       const [asset] = await manager.query(`SELECT COALESCE(recording_origin_owner_id, owner_user_id) AS ownerId, asset_key AS assetKey, file_url AS fileUrl,
-        storage_provider AS storageProvider, storage_path AS storagePath FROM media_assets
+        storage_provider AS storageProvider, storage_path AS storagePath, recording_move_path AS recordingMovePath FROM media_assets
         WHERE id = ? AND ${recordingScope} AND (${where}) FOR UPDATE`, [id, ...args]);
       if (!asset) return;
       if (asset.storageProvider !== 'external') {

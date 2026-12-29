@@ -384,7 +384,8 @@ export async function getMediaAssetByKey(assetKey) {
     .select([
       'id', 'asset_key AS assetKey', 'owner_user_id AS ownerUserId',
       'purpose', 'storage_provider AS storageProvider', 'file_url AS fileUrl',
-      'storage_path AS storagePath', 'mime_type AS mimeType', 'byte_size AS byteSize', 'original_name AS originalName',
+      'storage_path AS storagePath', 'recording_move_path AS recordingMovePath',
+      'mime_type AS mimeType', 'byte_size AS byteSize', 'original_name AS originalName',
       'duration_ms AS durationMs', 'transcript_text AS transcriptText',
       'trashed_at AS trashedAt', 'purge_started_at AS purgeStartedAt',
       'learning_reset_id AS learningResetId',

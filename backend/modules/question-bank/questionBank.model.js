@@ -670,6 +670,16 @@ export async function findActivePracticeQuestion({ track, skill, taskSlug, quest
   return match ? readQuestionContent(match, { track, skill, taskSlug }) : null;
 }
 
+export async function findPracticeRecordingQuestion({ track, skill, taskSlug, questionCode, recordedAt }) {
+  if (!VALID_TRACKS.has(track) || !questionCode) return null;
+  await ensureQuestionBankTables();
+  const queries = await trackQueries(track, (manager) => applyTaskScope(
+    selectQuestionFields(manager, ['title', 'questionCode']).where('q.question_code = :questionCode AND q.created_at <= :recordedAt',
+      { questionCode, recordedAt }), { skill, taskSlug }), { includeCoreDraftLinks: true });
+  const matches = (await Promise.all(queries.map((query) => query.limit(2).getRawMany()))).flat();
+  return matches.length === 1 ? matches[0] : null;
+}
+
 function activeQuestionScopes(track, question) {
   if (!question?.isActive) return [];
   const published = sharedQuestionTable ? question.publishedTracks : track;

@@ -9,6 +9,7 @@ import { listQuestionAttachments, listQuestionMediaReferences } from '../questio
 import { isGradingMediaKey } from './managedMediaReference.js';
 import { describeMediaStorageFolders, getMediaFileUsage, getMediaStorageIndex, invalidateMediaStorageIndex } from './mediaStorageFolders.js';
 import { questionUploadTarget } from './mediaUploadTargets.js';
+import { isLegacyPracticeRecordingPath } from './practiceRecordingPaths.js';
 import { describeQuestionFileUsage } from './questionMediaUsage.js';
 import { asyncHandler, sendError, sendSuccess } from '../../shared/apiResponse.js';
 import {
@@ -63,34 +64,38 @@ function pipeMedia(stream, res) {
       res.status(404).end();
     }
   });
+  res.once('close', () => stream.destroy());
   return stream.pipe(res);
 }
 
 async function streamFileWithRange(req, res, fullPath, mimeType, cacheControl) {
-  const stat = await fs.promises.stat(fullPath);
-  const total = stat.size;
-  const rangeHeader = req.headers.range;
-
-  res.setHeader('Content-Type', mimeType || 'application/octet-stream');
-  res.setHeader('Accept-Ranges', 'bytes');
-  res.setHeader('Cache-Control', cacheControl);
-
-  if (rangeHeader) {
-    const match = /bytes=(\d+)-(\d*)/.exec(rangeHeader);
+  const file = await fs.promises.open(fullPath, 'r');
+  try {
+    const { size: total } = await file.stat();
+    let range;
+    const match = /bytes=(\d+)-(\d*)/.exec(req.headers.range ?? '');
+    res.setHeader('Content-Type', mimeType || 'application/octet-stream');
+    res.setHeader('Accept-Ranges', 'bytes');
+    res.setHeader('Cache-Control', cacheControl);
     if (match) {
       const start = Number(match[1]);
       const end = match[2] ? Math.min(Number(match[2]), total - 1) : total - 1;
       if (start < total && end >= start) {
+        range = { start, end };
         res.status(206);
         res.setHeader('Content-Range', `bytes ${start}-${end}/${total}`);
-        res.setHeader('Content-Length', end - start + 1);
-        return pipeMedia(fs.createReadStream(fullPath, { start, end }), res);
       }
     }
+    res.setHeader('Content-Length', range ? range.end - range.start + 1 : total);
+    if (req.method === 'HEAD') {
+      await file.close();
+      return res.end();
+    }
+    return pipeMedia(file.createReadStream(range), res);
+  } catch (error) {
+    await file.close().catch(() => {});
+    throw error;
   }
-
-  res.setHeader('Content-Length', total);
-  return pipeMedia(fs.createReadStream(fullPath), res);
 }
 
 export const getUserMediaList = asyncHandler(async (req, res) => {
@@ -315,7 +320,8 @@ const handleStreamAsset = (defaultMime, notFoundMessage, isVoiceRoute = false) =
       return sendError(res, 'Invalid media asset key.', 400);
     }
 
-    const found = await resolveStoredMediaFile(assetKey, { recovery: res.locals.workspaceRecordingRecovery });
+    const recovery = res.locals.workspaceRecordingRecovery;
+    const found = await resolveStoredMediaFile(assetKey, { recovery });
     if (!found) {
       return sendError(res, notFoundMessage, 404);
     }
@@ -348,7 +354,15 @@ const handleStreamAsset = (defaultMime, notFoundMessage, isVoiceRoute = false) =
       res.setHeader('X-Content-Type-Options', 'nosniff');
     }
     if (found.fullPath) {
-      return streamFileWithRange(req, res, found.fullPath, mimeType, cacheControl);
+      try {
+        return await streamFileWithRange(req, res, found.fullPath, mimeType, cacheControl);
+      } catch (error) {
+        if (error.code !== 'ENOENT' || !isVoiceRoute ||
+            !(found.meta.recordingMovePath || isLegacyPracticeRecordingPath(found.meta.storagePath, assetKey))) throw error;
+        const moved = await resolveStoredMediaFile(assetKey, { recovery });
+        if (!moved?.fullPath || moved.meta.ownerUserId !== found.meta.ownerUserId) return sendError(res, notFoundMessage, 404);
+        return streamFileWithRange(req, res, moved.fullPath, mimeType, cacheControl);
+      }
     }
     if (found.legacyBuffer) {
       return sendBufferWithRange(req, res, found.legacyBuffer, mimeType, cacheControl);

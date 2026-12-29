@@ -7,6 +7,7 @@ import { ensureCmsTables } from '../modules/cms/cms.model.js';
 import { ensureJobTables } from '../modules/jobs/jobs.model.js';
 import { ensureLogTables } from '../modules/logs/logs.model.js';
 import { ensureMediaTables } from '../modules/media/media.model.js';
+import { migratePracticeRecordings } from '../modules/media/migratePracticeRecordings.js';
 import { ensureMockPreparationFolders, removeEmptyLegacyImageFolder } from '../modules/media/voiceStorage.service.js';
 import { ensureMockTestTables } from '../modules/mock-tests/mockTests.model.js';
 import { catalogSource } from '../modules/mock-tests/mockTestDrafts.model.js';
@@ -47,6 +48,7 @@ export async function initializeDatabase({ force = false } = {}) {
       ['media', ensureMediaTables],
       ['legacy image folder', removeEmptyLegacyImageFolder],
       ['mock recording folders', ensureMockPreparationFolders],
+      ['practice recording folders', migratePracticeRecordings],
       ['billing', ensureBillingTables],
       ['promo', ensurePromoTables],
       ['notify', ensureNotificationTables],

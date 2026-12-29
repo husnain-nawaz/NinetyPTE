@@ -510,6 +510,7 @@ export async function scoreAndPersistAttempt(user, body = {}, { mockQuestion, st
       durationSeconds: response.durationSeconds || 0,
       transcriptText: (referencePassage ?? (transcriptText || promptText)).slice(0, 500),
       track, skill, taskSlug,
+      ...(sourceType === 'practice' && { practice: { owner: user, question } }),
     }).catch(() => null) : null;
     const recordingUrl = savedMockRecordingUrl || storedVoice?.fileUrl || null;
     const result = await saveAiEvaluation(user.id, {
