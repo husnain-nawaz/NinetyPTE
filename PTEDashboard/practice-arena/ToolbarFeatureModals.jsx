@@ -14,6 +14,7 @@ import {
   X,
 } from 'lucide-react';
 import CyanBarsLoader from '../shared/CyanBarsLoader';
+import { Shimmer } from '../../frontend/src/components/common/LoadingSkeleton';
 import QuestionPassage from '../shared/QuestionPassage';
 import PortalDialog from '../shared/PortalDialog';
 import { fetchVocabWord, saveVocabWord } from '../shared/vocab/vocabApi';
@@ -547,6 +548,26 @@ export function DictionaryPassage({ passage, onLookupWord, className, emptyMessa
 
 const dictionaryButton = 'inline-flex min-h-11 items-center justify-center gap-2 rounded-lg border border-slate-200 px-4 py-2 text-sm font-semibold hover:bg-slate-50 disabled:opacity-50 dark:border-zinc-700 dark:hover:bg-zinc-800';
 
+function DictionaryPane({ label, loading, items, emptyMessage, note }) {
+  return (
+    <section aria-label={label} aria-busy={loading}
+      className="flex min-h-0 min-w-0 flex-col rounded-xl border border-slate-200 dark:border-zinc-700">
+      <h4 className="shrink-0 px-3 pb-1 pt-3 text-sm font-bold sm:px-4 sm:pt-4">{label}</h4>
+      <div tabIndex={0} className="min-h-0 flex-1 space-y-2 overflow-y-auto overscroll-contain px-3 pb-3 pt-1 [scrollbar-gutter:stable] sm:px-4 sm:pb-4">
+        {note && <p className="whitespace-pre-wrap break-words rounded-lg bg-teal-50 px-3 py-2 text-sm dark:bg-teal-950/50">{note}</p>}
+        {loading ? <div aria-hidden="true" className="space-y-4 py-1">
+          {[0, 1, 2].map(row => <div key={row} className="space-y-2">
+            <Shimmer className="h-3 w-full motion-reduce:animate-none" />
+            <Shimmer className="h-3 w-3/4 motion-reduce:animate-none" />
+          </div>)}
+        </div> : items?.length ? <ul className="list-disc space-y-2 break-words pl-5 text-sm leading-relaxed text-slate-700 dark:text-zinc-300">
+          {items.map(item => <li key={item}>{item}</li>)}
+        </ul> : <p className="text-sm text-slate-600 dark:text-zinc-400">{emptyMessage}</p>}
+      </div>
+    </section>
+  );
+}
+
 function DictionaryWord({ word, review, onWordChange, onLookup, onClose }) {
   const normalized = normalizeVocabWord(word);
   const [result, setResult] = useState(null);
@@ -586,6 +607,10 @@ function DictionaryWord({ word, review, onWordChange, onLookup, onClose }) {
   }, [normalized, onLookup]);
 
   const entry = result?.entry;
+  const loading = Boolean(normalized && !result);
+  const ipa = entry?.ipa || record?.ipa || review?.ipa;
+  const lookupError = !normalized ? 'This word is unavailable in the Dictionary.' : result?.error;
+  const feedback = issue || review?.navigationError || audioIssue;
   const known = record?.known ?? review?.known ?? false;
   const saved = record?.saved ?? review?.saved ?? false;
 
@@ -613,11 +638,15 @@ function DictionaryWord({ word, review, onWordChange, onLookup, onClose }) {
   }
 
   return (
-    <div className="space-y-5 px-5 py-5 sm:px-6" onKeyDown={moveOnArrow}>
-      <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-        <h3 ref={heading} tabIndex={-1} className="break-all text-2xl font-bold text-teal-800 focus:outline-none dark:text-teal-200">{word}</h3>
-        {(entry?.ipa || record?.ipa || review?.ipa) && <span className="text-sm text-slate-600 dark:text-zinc-300">{entry?.ipa || record?.ipa || review?.ipa}</span>}
-        <button type="button" aria-label={`Pronounce ${word}`} className={`${dictionaryButton} !px-3`}
+    <div className="flex min-h-0 flex-1 flex-col px-4 py-3 sm:px-6 sm:py-4" onKeyDown={moveOnArrow}>
+      <div className="mb-3 flex min-h-12 shrink-0 items-center gap-3 sm:mb-4">
+        <div className="flex min-w-0 items-start max-sm:flex-1 max-sm:flex-col sm:items-baseline sm:gap-3">
+          <h3 ref={heading} tabIndex={-1} title={word} className="w-full truncate text-xl font-bold text-teal-800 focus:outline-none sm:w-auto sm:text-2xl dark:text-teal-200">{word}</h3>
+          <span className="flex h-5 w-full items-center text-sm text-slate-600 sm:w-24 sm:shrink-0 dark:text-zinc-300">
+            {ipa ? <span title={ipa} className="truncate">{ipa}</span> : loading && <Shimmer className="h-3 w-14 motion-reduce:animate-none" />}
+          </span>
+        </div>
+        <button type="button" aria-label={`Pronounce ${word}`} className={`${dictionaryButton} shrink-0 !px-3`}
           onClick={() => {
             setAudioIssue('');
             speakDictionaryWord(word, entry?.audioUrl || record?.audioUrl || review?.audioUrl, failed => {
@@ -626,36 +655,29 @@ function DictionaryWord({ word, review, onWordChange, onLookup, onClose }) {
           }}>
           <Volume2 className="size-4" aria-hidden="true" />
         </button>
-        {review && <span className="ml-auto text-sm text-slate-600 dark:text-zinc-300">{review.position} of {review.total}</span>}
+        {review && <span className="ml-auto shrink-0 whitespace-nowrap text-xs tabular-nums text-slate-600 sm:text-sm dark:text-zinc-300">{review.position} of {review.total}</span>}
       </div>
-      {audioIssue && <p role="status" className="text-sm text-slate-600 dark:text-zinc-300">{audioIssue}</p>}
-      {record?.note && <p className="whitespace-pre-wrap break-words rounded-lg bg-teal-50 px-3 py-2 text-sm dark:bg-teal-950/50">{record.note}</p>}
-      {(!result || result.error || !normalized) && <p role="status" className="rounded-lg bg-slate-50 p-4 text-sm text-slate-600 dark:bg-zinc-800 dark:text-zinc-300">
-        {!normalized ? 'This word is unavailable in the Dictionary.' : result?.error || 'Looking up word…'}
-      </p>}
-      {entry && <div className="grid gap-4 sm:grid-cols-2">
-        {[['Definitions', entry.definitions], ['Examples', entry.examples]].map(([label, items]) => (
-          <section key={label} className="max-h-72 space-y-2 overflow-y-auto overscroll-contain rounded-xl border border-slate-200 p-4 dark:border-zinc-700" tabIndex={0} aria-label={label}>
-            <h4 className="text-sm font-bold">{label}</h4>
-            {items.length ? <ul className="list-disc space-y-2 pl-5 text-sm leading-relaxed text-slate-700 dark:text-zinc-300">
-              {items.map(item => <li key={item}>{item}</li>)}
-            </ul> : <p className="text-sm text-slate-600 dark:text-zinc-400">No examples are available for this word.</p>}
-          </section>
-        ))}
-      </div>}
-      {(issue || review?.navigationError) && <p role="alert" className="text-sm text-red-700 dark:text-red-300">{issue || review.navigationError}</p>}
-      <div className="flex flex-wrap items-center justify-between gap-3 border-t border-slate-200 pt-4 dark:border-zinc-700">
+      <span role="status" className="sr-only">{loading ? 'Looking up word…' : lookupError}</span>
+      <div className="grid min-h-0 flex-1 grid-rows-[repeat(2,minmax(7rem,1fr))] gap-3 overflow-y-auto overscroll-contain sm:grid-cols-2 sm:grid-rows-[minmax(0,1fr)] sm:gap-4 sm:overflow-hidden">
+        <DictionaryPane label="Definitions" items={entry?.definitions} loading={loading}
+          emptyMessage={lookupError || 'No definitions are available for this word.'} note={record?.note || review?.note} />
+        <DictionaryPane label="Examples" items={entry?.examples} loading={loading}
+          emptyMessage={lookupError ? 'Examples could not be loaded.' : 'No examples are available for this word.'} />
+      </div>
+      <div role="status" tabIndex={feedback ? 0 : undefined}
+        className="h-5 shrink-0 overflow-y-auto text-xs leading-5 text-red-700 dark:text-red-300">{feedback}</div>
+      <div className="flex shrink-0 flex-col gap-2 border-t border-slate-200 pt-3 sm:flex-row sm:items-center sm:justify-between dark:border-zinc-700">
         {review ? <div className="flex gap-2">
           <button type="button" aria-label="Previous word" onClick={review.previous} disabled={!review.previous || busy} className={`${dictionaryButton} !px-3`}><ChevronLeft className="size-4" /></button>
           <button type="button" aria-label="Next word" onClick={review.next} disabled={!review.next || busy} className={`${dictionaryButton} !px-3`}><ChevronRight className="size-4" /></button>
-        </div> : <button type="button" onClick={onClose} className={dictionaryButton}>Go back</button>}
-        <div className="flex flex-wrap gap-2">
-          {review && <button type="button" className={dictionaryButton} disabled={busy} onClick={() => update({ known: !known })}>
+        </div> : <button type="button" onClick={onClose} className={`${dictionaryButton} self-start`}>Go back</button>}
+        <div className={`grid gap-2 ${review ? 'grid-cols-2 sm:grid-cols-[10rem_10rem]' : 'sm:w-40'}`}>
+          {review && <button type="button" className={`${dictionaryButton} h-11 !px-2 !py-1 text-center leading-tight max-sm:text-xs`} disabled={busy} onClick={() => update({ known: !known })}>
             {known ? 'Mark as unknown' : 'Mark as known'}
           </button>}
           <button type="button" disabled={busy || saved || !normalized} onClick={() => update({ saved: true })}
-            className="inline-flex min-h-11 items-center gap-2 rounded-lg bg-teal-700 px-4 py-2 text-sm font-bold text-white hover:bg-teal-800 disabled:bg-slate-100 disabled:text-slate-600 dark:disabled:bg-zinc-800 dark:disabled:text-zinc-300">
-            {saved && <Check className="size-4" aria-hidden="true" />}
+            className="inline-flex h-11 items-center justify-center gap-1.5 rounded-lg bg-teal-700 px-2 py-1 text-sm font-bold leading-tight text-white hover:bg-teal-800 disabled:bg-slate-100 disabled:text-slate-600 max-sm:text-xs dark:disabled:bg-zinc-800 dark:disabled:text-zinc-300">
+            {saved && <Check className="size-4 shrink-0" aria-hidden="true" />}
             {saved ? 'Saved to My List' : 'Add to My List'}
           </button>
         </div>
@@ -683,7 +705,7 @@ export function DictionaryModal({ passage, initialWord = '', onClose, review, on
 
   if (selectedWord) {
     const back = initialWord ? handleCloseModal : () => setPassageWord('');
-    return <PortalDialog title="Dictionary" wide onClose={back}>
+    return <PortalDialog title="Dictionary" wide fixedHeight onClose={back}>
       <DictionaryWord key={selectedWord} word={selectedWord} review={review} onWordChange={onWordChange} onLookup={onLookup} onClose={back} />
     </PortalDialog>;
   }
