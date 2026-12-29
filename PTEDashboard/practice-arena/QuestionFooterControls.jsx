@@ -10,7 +10,7 @@ import {
 } from 'lucide-react';
 import AiSampleResponseModal from './AiSampleResponseModal';
 import { fetchPracticeSampleResponse } from './services/aiScoringApi';
-import QuestionScriptPanel, { QuestionScriptButton } from '../shared/QuestionScriptPanel';
+import QuestionScriptPanel, { QuestionScriptButton, QuestionScriptWords } from '../shared/QuestionScriptPanel';
 
 const DIFFICULTY_OPTIONS = [
   { id: 'Easy', activeClass: 'border-emerald-300 bg-emerald-50 text-emerald-700', dotClass: 'bg-emerald-500' },
@@ -285,10 +285,10 @@ export default function QuestionFooterControls({
           ) : hasStructuredShortAnswer || answerQuestionText ? (
             <div className="space-y-1.5 rounded-b-2xl border border-t-0 border-neutral-200 dark:border-zinc-700 px-4 py-4 text-sm sm:text-[15px] leading-relaxed sm:px-6">
               {answerQuestionText && (
-                <p className="whitespace-pre-wrap break-words">
-                  <span className="font-bold text-slate-900 dark:text-white mr-2">Question:</span>
-                  <span className="text-slate-700 dark:text-zinc-200">{answerQuestionText}</span>
-                </p>
+                <div className="flex flex-wrap items-baseline gap-x-2">
+                  <span className="font-bold text-slate-900 dark:text-white">Question:</span>
+                  <QuestionScriptWords script={{ text: answerQuestionText }} className="min-w-0 text-slate-700 dark:text-zinc-200" />
+                </div>
               )}
               {hasStructuredShortAnswer && (
                 <p className="whitespace-pre-wrap break-words">
@@ -300,9 +300,8 @@ export default function QuestionFooterControls({
               )}
             </div>
           ) : (
-            <p className="whitespace-pre-wrap break-words rounded-b-2xl border border-t-0 border-neutral-200 dark:border-zinc-700 px-4 py-5 text-base leading-relaxed sm:px-6">
-              {answerText}
-            </p>
+            <QuestionScriptWords script={{ text: answerText }}
+              className="rounded-b-2xl border border-t-0 border-neutral-200 px-4 py-5 text-base leading-relaxed sm:px-6 dark:border-zinc-700" />
           )}
         </section>
       )}

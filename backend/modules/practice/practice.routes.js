@@ -1,11 +1,13 @@
 import { Router } from 'express';
 import { asyncHandler, sendError, sendSuccess } from '../../shared/apiResponse.js';
 import { communityPageInput } from '../../shared/communityPages.js';
+import { normalizeVocabWord, VOCAB_DECKS } from '../../shared/vocabDecks.js';
 import { requireStudentPortal } from '../auth/auth.middleware.js';
 import { requireLiveLearning } from '../learning-data/learningDataAccess.js';
 import { saveLearningChange } from '../learning-data/learningDataReset.js';
 import { practiceSubmissionHandler, savePracticeSubmission } from './practiceSubmissionQuota.js';
 import { lookupDictionaryEntry } from './dictionary.service.js';
+import { readVocabulary, readVocabWord, updateVocabWord } from './vocabulary.service.js';
 import { getPrivateAiConfig } from '../ai-evaluation/aiEvaluation.model.js';
 import { translateSentences } from '../ai-evaluation/providers/gemini.provider.js';
 import { getLatestVoicePitchResult, saveVoicePitchResult } from './voicePitch.model.js';
@@ -176,14 +178,47 @@ practiceRouter.delete('/community/:questionCode/:id', requireStudentPortal, requ
   return sendSuccess(res, { deleted: true });
 }));
 
+practiceRouter.get('/vocab', requireStudentPortal, requireLiveLearning, asyncHandler(async (req, res) => {
+  const { track, deck: deckId, search = '', status = 'all', page = '1', download } = req.query;
+  if (!['academic', 'core'].includes(track) ||
+      (deckId !== undefined && !VOCAB_DECKS.some(deck => deck.id === deckId)) ||
+      typeof search !== 'string' || search.length > 80 ||
+      !['all', 'known', 'unknown'].includes(status) ||
+      typeof page !== 'string' || !/^\d{1,6}$/.test(page) || Number(page) < 1) {
+    return sendError(res, 'Choose a valid vocabulary collection and filter.', 400);
+  }
+  const data = await readVocabulary(req.user.id, track, {
+    deckId, search: search.trim().normalize('NFC').toLowerCase().replaceAll('’', "'"), status,
+    page: Number(page), exportAll: download === '1',
+  });
+  return sendSuccess(res, data);
+}));
+
+practiceRouter.get('/vocab/word', requireStudentPortal, requireLiveLearning, asyncHandler(async (req, res) => {
+  const word = normalizeVocabWord(req.query.word);
+  if (!word) return sendError(res, 'Enter one word to review.', 400);
+  return sendSuccess(res, await readVocabWord(req.user.id, word));
+}));
+
+practiceRouter.patch('/vocab/word', requireStudentPortal, requireLiveLearning, asyncHandler(async (req, res) => {
+  const { word: raw, known, saved, note } = req.body ?? {};
+  const word = normalizeVocabWord(raw);
+  if (!word || (known === undefined && saved === undefined) ||
+      (known !== undefined && typeof known !== 'boolean') ||
+      (saved !== undefined && typeof saved !== 'boolean') ||
+      (note !== undefined && (saved !== true || typeof note !== 'string' || note.length > 500))) {
+    return sendError(res, 'Enter one word and a valid vocabulary change.', 400);
+  }
+  const data = await saveLearningChange(req.user.id, req.learningStartedAt,
+    () => updateVocabWord(req.user.id, word, { known, saved, note: note?.trim() }));
+  return sendSuccess(res, data);
+}));
+
 practiceRouter.get(
   '/dictionary',
   requireStudentPortal,
   asyncHandler(async (req, res) => {
-    const cleaned = String(req.query.word || '')
-      .trim()
-      .replace(/^[^a-zA-Z'-]+|[^a-zA-Z'-]+$/g, '')
-      .slice(0, 80);
+    const cleaned = normalizeVocabWord(req.query.word);
     if (!cleaned) {
       return sendError(res, 'word query parameter is required.', 400);
     }

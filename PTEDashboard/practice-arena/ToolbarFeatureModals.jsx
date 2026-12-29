@@ -1,10 +1,11 @@
-import { speakWord, stopPronunciation } from './services/pronunciation';
+import { speakDictionaryWord, stopPronunciation } from './services/pronunciation';
 import { lookupDictionaryWord } from './services/practiceApi';
 import { Fragment, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import {
   Check,
+  ChevronLeft,
+  ChevronRight,
   FileText,
-  Info,
   LayoutGrid,
   Mic,
   Pause,
@@ -14,6 +15,9 @@ import {
 } from 'lucide-react';
 import CyanBarsLoader from '../shared/CyanBarsLoader';
 import QuestionPassage from '../shared/QuestionPassage';
+import PortalDialog from '../shared/PortalDialog';
+import { fetchVocabWord, saveVocabWord } from '../shared/vocab/vocabApi';
+import { normalizeVocabWord } from '../../backend/shared/vocabDecks.js';
 
 const NOISE_SCOPES = [
   {
@@ -35,74 +39,6 @@ const NOISE_SCOPES = [
     Icon: Mic,
   },
 ];
-
-const MINI_DICTIONARY_DETAILS = {
-  modern: {
-    ipa: '/\u02c8m\u0252d\u0259n/',
-    definitions: [
-      'Belonging to the present or the recent past.',
-      'Using the latest ideas, methods, or technology.',
-    ],
-    examples: [
-      'Social media plays a large part in modern life.',
-      'The library combines a historic reading room with modern equipment.',
-    ],
-  },
-  home: {
-    ipa: '(hoʊm)',
-    definitions: [
-      '(baseball) base consisting of a rubber slab where the batter stands; it must be touched by a base runner in order to score',
-      'an institution where people are cared for',
-      'a social unit living together',
-      'inside the country',
-      'where you live at a particular time',
-      'the place where you are stationed and from which missions start',
-    ],
-    examples: [
-      'he ruled that the runner failed to touch home',
-      'a home for the elderly',
-      'the teacher asked how many people made up his home',
-      'deliver the package to my home',
-      "he doesn't have a home to go to",
-      'they raise money to provide homes for the homeless',
-      'home is where the heart is',
-    ],
-  },
-  transparency: {
-    ipa: '(trænˈspærənsi)',
-    definitions: [
-      'the quality of being done in an open way without secrets',
-      'the quality of allowing light to pass through clearly',
-      'honesty and clear disclosure between parties',
-    ],
-    examples: [
-      'experts say transparency is key when reporting missing pages',
-      'financial transparency builds stronger public confidence',
-    ],
-  },
-  etiquette: {
-    ipa: '(ˈetɪket)',
-    definitions: [
-      'the customary code of polite behavior in society or among members of a profession',
-      'accepted conventions governing respectful communication',
-    ],
-    examples: [
-      'librarians and etiquette coaches recommend prompt acknowledgment',
-      'email etiquette matters in workplace communication',
-    ],
-  },
-  kitchen: {
-    ipa: '(ˈkɪtʃən)',
-    definitions: [
-      'a room or area equipped for preparing and cooking meals',
-      'culinary preparation traditions of a household or chef',
-    ],
-    examples: [
-      "you don't have to spend a lot of time in the kitchen on weekends",
-      'smart appliances streamline busy weekday kitchens',
-    ],
-  },
-};
 
 const FALLBACK_MICS = [
   { id: 'default-realtek', label: 'Default - Microphone Array (3- Realtek(R) Audio)' },
@@ -609,14 +545,130 @@ export function DictionaryPassage({ passage, onLookupWord, className, emptyMessa
   );
 }
 
-export function DictionaryModal({ passage, initialWord = '', onClose, onAddToVocabBank, nativeDialog = false }) {
-  const [selectedWord, setSelectedWord] = useState(initialWord);
-  const [addedToBank, setAddedToBank] = useState(false);
-  const dialogRef = useRef(null);
+const dictionaryButton = 'inline-flex min-h-11 items-center justify-center gap-2 rounded-lg border border-slate-200 px-4 py-2 text-sm font-semibold hover:bg-slate-50 disabled:opacity-50 dark:border-zinc-700 dark:hover:bg-zinc-800';
+
+function DictionaryWord({ word, review, onWordChange, onLookup, onClose }) {
+  const normalized = normalizeVocabWord(word);
+  const [result, setResult] = useState(null);
+  const [record, setRecord] = useState(null);
+  const [issue, setIssue] = useState('');
+  const [audioIssue, setAudioIssue] = useState('');
+  const [busy, setBusy] = useState(false);
+  const heading = useRef(null);
+  const reviewing = Boolean(review);
+
+  useLayoutEffect(() => {
+    if (reviewing) heading.current?.focus({ preventScroll: true });
+  }, [reviewing]);
+
+  useEffect(() => {
+    const request = new AbortController();
+    if (normalized) {
+      lookupDictionaryWord(normalized, AbortSignal.any([request.signal, AbortSignal.timeout(22_000)])).then(entry => {
+        if (!request.signal.aborted) {
+          setResult({ entry });
+          onLookup?.(entry);
+        }
+      }).catch(error => {
+        if (!request.signal.aborted) {
+          const message = error.message === 'No dictionary entry found.' ? error.message : 'Dictionary lookup unavailable. Try again in a moment.';
+          setResult({ error: message });
+        }
+      });
+      fetchVocabWord(normalized, request.signal).then(data => {
+        if (!request.signal.aborted) setRecord(current => current || data);
+      }).catch(() => {});
+    }
+    return () => {
+      request.abort();
+      stopPronunciation();
+    };
+  }, [normalized, onLookup]);
+
+  const entry = result?.entry;
+  const known = record?.known ?? review?.known ?? false;
+  const saved = record?.saved ?? review?.saved ?? false;
+
+  async function update(changes) {
+    setBusy(true);
+    setIssue('');
+    try {
+      const updated = await saveVocabWord(normalized, changes);
+      setRecord(updated);
+      onWordChange?.(updated);
+    } catch (error) {
+      setIssue(error.message);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  function moveOnArrow(event) {
+    if (!review || busy || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
+    if (event.key === 'ArrowLeft' || event.key === 'ArrowRight') {
+      event.preventDefault();
+      const action = event.key === 'ArrowLeft' ? review.previous : review.next;
+      action?.();
+    }
+  }
+
+  return (
+    <div className="space-y-5 px-5 py-5 sm:px-6" onKeyDown={moveOnArrow}>
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+        <h3 ref={heading} tabIndex={-1} className="break-all text-2xl font-bold text-teal-800 focus:outline-none dark:text-teal-200">{word}</h3>
+        {(entry?.ipa || record?.ipa || review?.ipa) && <span className="text-sm text-slate-600 dark:text-zinc-300">{entry?.ipa || record?.ipa || review?.ipa}</span>}
+        <button type="button" aria-label={`Pronounce ${word}`} className={`${dictionaryButton} !px-3`}
+          onClick={() => {
+            setAudioIssue('');
+            speakDictionaryWord(word, entry?.audioUrl || record?.audioUrl || review?.audioUrl, failed => {
+              if (failed) setAudioIssue('Pronunciation is unavailable on this device.');
+            });
+          }}>
+          <Volume2 className="size-4" aria-hidden="true" />
+        </button>
+        {review && <span className="ml-auto text-sm text-slate-600 dark:text-zinc-300">{review.position} of {review.total}</span>}
+      </div>
+      {audioIssue && <p role="status" className="text-sm text-slate-600 dark:text-zinc-300">{audioIssue}</p>}
+      {record?.note && <p className="whitespace-pre-wrap break-words rounded-lg bg-teal-50 px-3 py-2 text-sm dark:bg-teal-950/50">{record.note}</p>}
+      {(!result || result.error || !normalized) && <p role="status" className="rounded-lg bg-slate-50 p-4 text-sm text-slate-600 dark:bg-zinc-800 dark:text-zinc-300">
+        {!normalized ? 'This word is unavailable in the Dictionary.' : result?.error || 'Looking up word…'}
+      </p>}
+      {entry && <div className="grid gap-4 sm:grid-cols-2">
+        {[['Definitions', entry.definitions], ['Examples', entry.examples]].map(([label, items]) => (
+          <section key={label} className="max-h-72 space-y-2 overflow-y-auto overscroll-contain rounded-xl border border-slate-200 p-4 dark:border-zinc-700" tabIndex={0} aria-label={label}>
+            <h4 className="text-sm font-bold">{label}</h4>
+            {items.length ? <ul className="list-disc space-y-2 pl-5 text-sm leading-relaxed text-slate-700 dark:text-zinc-300">
+              {items.map(item => <li key={item}>{item}</li>)}
+            </ul> : <p className="text-sm text-slate-600 dark:text-zinc-400">No examples are available for this word.</p>}
+          </section>
+        ))}
+      </div>}
+      {(issue || review?.navigationError) && <p role="alert" className="text-sm text-red-700 dark:text-red-300">{issue || review.navigationError}</p>}
+      <div className="flex flex-wrap items-center justify-between gap-3 border-t border-slate-200 pt-4 dark:border-zinc-700">
+        {review ? <div className="flex gap-2">
+          <button type="button" aria-label="Previous word" onClick={review.previous} disabled={!review.previous || busy} className={`${dictionaryButton} !px-3`}><ChevronLeft className="size-4" /></button>
+          <button type="button" aria-label="Next word" onClick={review.next} disabled={!review.next || busy} className={`${dictionaryButton} !px-3`}><ChevronRight className="size-4" /></button>
+        </div> : <button type="button" onClick={onClose} className={dictionaryButton}>Go back</button>}
+        <div className="flex flex-wrap gap-2">
+          {review && <button type="button" className={dictionaryButton} disabled={busy} onClick={() => update({ known: !known })}>
+            {known ? 'Mark as unknown' : 'Mark as known'}
+          </button>}
+          <button type="button" disabled={busy || saved || !normalized} onClick={() => update({ saved: true })}
+            className="inline-flex min-h-11 items-center gap-2 rounded-lg bg-teal-700 px-4 py-2 text-sm font-bold text-white hover:bg-teal-800 disabled:bg-slate-100 disabled:text-slate-600 dark:disabled:bg-zinc-800 dark:disabled:text-zinc-300">
+            {saved && <Check className="size-4" aria-hidden="true" />}
+            {saved ? 'Saved to My List' : 'Add to My List'}
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+export function DictionaryModal({ passage, initialWord = '', onClose, review, onWordChange, onLookup }) {
+  const [passageWord, setPassageWord] = useState('');
   const passageScrollRef = useRef(null);
   const passageScrollTop = useRef(0);
-
-  useEffect(() => () => stopPronunciation(), []);
+  const selectedWord = initialWord || passageWord;
 
   const handleCloseModal = () => {
     stopPronunciation();
@@ -624,154 +676,16 @@ export function DictionaryModal({ passage, initialWord = '', onClose, onAddToVoc
   };
 
   useLayoutEffect(() => {
-    if (!nativeDialog || !selectedWord) return;
-    const dialog = dialogRef.current;
-    if (dialog && !dialog.open) dialog.showModal();
-  }, [nativeDialog, selectedWord]);
-
-  useLayoutEffect(() => {
     if (!selectedWord && passageScrollRef.current) {
       passageScrollRef.current.scrollTop = passageScrollTop.current;
     }
   }, [selectedWord]);
 
-  const key = selectedWord.toLowerCase();
-  const localEntry = Object.hasOwn(MINI_DICTIONARY_DETAILS, key) ? MINI_DICTIONARY_DETAILS[key] : null;
-  const [result, setResult] = useState(null);
-  useEffect(() => {
-    if (!key || localEntry) return;
-    const request = new AbortController();
-    lookupDictionaryWord(key, request.signal)
-      .then(entry => { if (!request.signal.aborted) setResult({ key, entry }); })
-      .catch(error => {
-        if (!request.signal.aborted) setResult({ key, error: error.message === 'No dictionary entry found.' ? error.message : 'Dictionary lookup unavailable.' });
-      });
-    return () => request.abort();
-  }, [key, localEntry]);
-
   if (selectedWord) {
-    const close = nativeDialog
-      ? () => {
-        stopPronunciation();
-        dialogRef.current?.close();
-      }
-      : handleCloseModal;
-    const entry = localEntry || (result?.key === key && result.entry);
-    const status = result?.key === key ? result.error : 'Looking up word...';
-    const content = (
-        <div
-          role={nativeDialog ? undefined : 'dialog'}
-          aria-modal={nativeDialog ? undefined : true}
-          aria-label={nativeDialog ? undefined : 'Dictionary'}
-          className="w-full max-w-[940px] max-h-[92dvh] overflow-y-auto rounded-2xl border border-slate-200 bg-white p-5 sm:p-8 space-y-5 sm:space-y-7"
-          onClick={(e) => e.stopPropagation()}
-        >
-          <div className="flex items-center justify-between border-b border-slate-100 pb-6">
-            <h3 className="text-xl sm:text-2xl font-extrabold text-[#0b4a7b]">Dictionary</h3>
-            <button
-              type="button"
-              onClick={close}
-              aria-label="Close dictionary modal"
-              className="w-6 h-6 rounded-full border border-[#0b4a7b] text-[#0b4a7b] flex items-center justify-center cursor-pointer"
-            >
-              <X className="w-3.5 h-3.5" />
-            </button>
-          </div>
-
-          <div className="flex items-center justify-between gap-3">
-            <div className="flex items-center gap-2.5 text-sm">
-              <span className="rounded-lg bg-[#eff9f9] px-6 py-3 text-lg font-bold text-[#35bdb5] capitalize">
-                {selectedWord}
-              </span>
-              <span className="text-slate-500 text-base">{entry?.ipa}</span>
-              <button
-                type="button"
-                onClick={() => speakWord(selectedWord)}
-                aria-label={`Pronounce ${selectedWord}`}
-                className="text-slate-500 hover:text-[#0b4a7b] cursor-pointer"
-              >
-                <Volume2 className="w-4 h-4" />
-              </button>
-            </div>
-            <Info className="w-4 h-4 text-slate-400" />
-          </div>
-
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-5 sm:gap-7">
-            <div className="rounded-2xl border border-slate-200 bg-white p-5 md:py-8 md:min-h-[min(40vh,400px)] max-h-[44vh] overflow-y-auto space-y-3">
-              <p className="text-base font-bold uppercase tracking-wide text-[#0b4a7b]">
-                DEFINITIONS
-              </p>
-              {!entry && <p role="status" className="text-sm text-slate-500">{status}</p>}
-              <ul className="list-disc pl-4 space-y-2 text-base text-slate-600 leading-relaxed">
-                {entry?.definitions?.map((def, i) => (
-                  <li key={i}>{def}</li>
-                ))}
-              </ul>
-            </div>
-
-            <div className="rounded-2xl border border-slate-200 bg-white p-5 md:py-8 md:min-h-[min(40vh,400px)] max-h-[44vh] overflow-y-auto space-y-3">
-              <p className="text-base font-bold uppercase tracking-wide text-[#0b4a7b]">
-                EXAMPLES
-              </p>
-              <ul className="list-disc pl-4 space-y-2 text-base text-slate-600 leading-relaxed">
-                {entry && !entry.examples.length && <li>No examples available.</li>}
-                {entry?.examples?.map((ex, i) => (
-                  <li key={i}>{ex}</li>
-                ))}
-              </ul>
-            </div>
-          </div>
-
-          <div className="flex flex-wrap items-center justify-end gap-3 pt-1">
-            <button
-              type="button"
-              onClick={() => {
-                stopPronunciation();
-                if (initialWord || nativeDialog) return close();
-                setSelectedWord('');
-                setAddedToBank(false);
-              }}
-              className="rounded-full border border-[#0b4a7b] px-5 py-2.5 text-base font-bold text-[#0b4a7b] hover:bg-slate-50 cursor-pointer"
-            >
-              Go Back
-            </button>
-            {onAddToVocabBank && (
-              <button
-                type="button"
-                onClick={() => {
-                  onAddToVocabBank(selectedWord);
-                  setAddedToBank(true);
-                }}
-                className="rounded-full bg-[#0b568c] hover:bg-[#08426d] px-6 py-2.5 text-base font-bold text-white cursor-pointer"
-              >
-                {addedToBank ? 'Added to Vocab-Bank' : 'Add To Vocab-Bank'}
-              </button>
-            )}
-          </div>
-        </div>
-    );
-
-    return nativeDialog ? (
-      <dialog
-        ref={dialogRef}
-        aria-label="Dictionary"
-        onClose={handleCloseModal}
-        onClick={(event) => {
-          if (event.target === event.currentTarget) close();
-        }}
-        className="m-auto w-[calc(100%_-_2rem)] max-w-[940px] max-h-[92dvh] overflow-hidden rounded-2xl bg-transparent p-0 backdrop:bg-slate-950/50"
-      >
-        {content}
-      </dialog>
-    ) : (
-      <div
-        data-page-scroll-lock="always"
-        className="fixed inset-0 z-50 bg-black/50 flex items-center justify-center p-4"
-        onClick={close}
-      >
-        {content}
-      </div>
-    );
+    const back = initialWord ? handleCloseModal : () => setPassageWord('');
+    return <PortalDialog title="Dictionary" wide onClose={back}>
+      <DictionaryWord key={selectedWord} word={selectedWord} review={review} onWordChange={onWordChange} onLookup={onLookup} onClose={back} />
+    </PortalDialog>;
   }
 
   return (
@@ -814,8 +728,7 @@ export function DictionaryModal({ passage, initialWord = '', onClose, onAddToVoc
             className="text-left text-base leading-7 text-slate-700 sm:leading-8 dark:text-zinc-200"
             onLookupWord={(word) => {
               passageScrollTop.current = passageScrollRef.current?.scrollTop || 0;
-              setSelectedWord(word);
-              speakWord(word);
+              setPassageWord(word);
             }}
           />
         </div>

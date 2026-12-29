@@ -1,5 +1,4 @@
 import VocabBankShell from '../../shared/vocab/VocabBankShell';
-import { VOCAB_DECKS } from './vocabData';
 
 /**
  * PTE Academic Vocab Bank page (/v1/vocab-bank, /vocab-bank).
@@ -7,7 +6,7 @@ import { VOCAB_DECKS } from './vocabData';
 export default function AcademicVocabBankPage() {
   return (
     <VocabBankShell
-      decks={VOCAB_DECKS}
+      track="academic"
       videoGuidePath="/v1/youtube-videos/1"
     />
   );

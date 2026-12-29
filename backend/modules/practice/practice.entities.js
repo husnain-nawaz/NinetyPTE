@@ -59,6 +59,23 @@ export const PracticeNotes = new EntitySchema({
   ],
 });
 
+export const PracticeVocabWords = new EntitySchema({
+  name: 'practice_vocab_words',
+  columns: {
+    id: { type: 'int', unsigned: true, primary: true, generated: 'increment' },
+    user_id: { type: 'int', unsigned: true },
+    word: { type: 'varchar', length: 80, collation: 'utf8mb4_bin' },
+    is_known: { type: 'tinyint', width: 1, default: 0 },
+    saved_at: { type: 'datetime', nullable: true },
+    note: { type: 'varchar', length: 500, nullable: true },
+    ipa: { type: 'varchar', length: 160, nullable: true },
+    updated_at: { type: 'timestamp', default: () => 'CURRENT_TIMESTAMP', onUpdate: 'CURRENT_TIMESTAMP' },
+  },
+  indices: [
+    { name: 'uq_vocab_user_word', columns: ['user_id', 'word'], unique: true },
+  ],
+});
+
 export const CommunityAnswers = new EntitySchema({
   name: 'community_answers',
   columns: {

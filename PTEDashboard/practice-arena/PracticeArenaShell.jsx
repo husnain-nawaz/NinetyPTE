@@ -898,10 +898,6 @@ function PracticeArena({ skill, taskSlug, isCoreMode = false }) {
               activeQuestion.contentSnippet || taskMeta.promptText
           )}
           onClose={() => setDictionaryWord(null)}
-          onAddToVocabBank={(word) => {
-            setBannerToast(`"${word}" saved to Vocab-Bank!`);
-            setTimeout(() => setBannerToast(''), 2500);
-          }}
         />
       )}
 

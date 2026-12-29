@@ -128,6 +128,10 @@ export function speakWord(text, option = selected, volume = 1, onFinish, onStart
   return playPronunciation(text, option, volume, onFinish, onStart);
 }
 
+export function speakDictionaryWord(word, audioUrl, onFinish) {
+  return playPronunciation(word, selected, loadProfileVolumePct() / 100, onFinish, undefined, { audioUrl });
+}
+
 export function speakScoreWord(token) {
   const word = token.replace(/^[^\p{L}\p{N}]+|[^\p{L}\p{N}]+$/gu, '');
   if (word) return playPronunciation(word, selected, 1);
@@ -173,7 +177,7 @@ export function resolveQuestionPromptAudioUrl(question, taskMeta) {
   )}`;
 }
 
-function playPronunciation(text, option, volume, onFinish, onStart) {
+function playPronunciation(text, option, volume, onFinish, onStart, dictionary) {
   pauseAllPageAudioPlayers();
   stopActive?.();
   const request = new AbortController();
@@ -213,7 +217,8 @@ function playPronunciation(text, option, volume, onFinish, onStart) {
 
   function playLocalFallbackIfStrictGenderMatch() {
     if (request.signal.aborted) return;
-    const localVoice = option.deviceVoice;
+    const localVoice = option.deviceVoice || (dictionary && window.speechSynthesis?.getVoices()
+      .find(voice => /^en[-_]/i.test(voice.lang)));
     const synth = window.speechSynthesis;
     // Never speak without a strict same-gender voice (prevents Male playing Female default OS voice).
     if (!synth || !localVoice) {
@@ -221,7 +226,7 @@ function playPronunciation(text, option, volume, onFinish, onStart) {
     }
     utterance = new SpeechSynthesisUtterance(text);
     utterance.voice = localVoice;
-    utterance.lang = option.lang;
+    utterance.lang = localVoice.lang || option.lang;
     utterance.volume = volume;
     utterance.onstart = () => {
       if (request.signal.aborted) {
@@ -238,6 +243,20 @@ function playPronunciation(text, option, volume, onFinish, onStart) {
   async function play() {
     const trimmed = String(text || '').trim();
     if (!trimmed || request.signal.aborted) return stop(true);
+
+    if (dictionary?.audioUrl) {
+      audio = new Audio(dictionary.audioUrl);
+      audio.volume = volume;
+      audio.onended = () => stop(false);
+      try {
+        await audio.play();
+        if (request.signal.aborted) cleanupMedia();
+        return;
+      } catch {
+        if (request.signal.aborted) return;
+        cleanupMedia();
+      }
+    }
 
     // Fast path: direct streaming GET <audio> URL starts playing on the first arriving MP3 frame.
     if (option.cloud !== false && trimmed.length <= 1500) {

@@ -613,6 +613,14 @@ export async function listPracticeContent({ track, skill, taskSlug }, codes) {
   return (await Promise.all(sources.map((source) => source.getRawMany()))).flat();
 }
 
+export async function listPracticeVocabularySources({ track, skill, taskSlug }) {
+  await ensureQuestionBankTables();
+  const fields = ['promptText', 'promptDocument', 'transcriptText', 'modelAnswer'];
+  const sources = await trackQueries(track, (manager) => activePracticeQuery(manager, fields, skill, taskSlug));
+  const rows = (await Promise.all(sources.map((source) => source.getRawMany()))).flat();
+  return rows.map((row) => readQuestionContent(row, { track, skill, taskSlug }));
+}
+
 export async function listMockQuestionPool(track, { includePrediction = false } = {}) {
   await ensureQuestionBankTables();
   const queries = await trackQueries(track, (manager) =>

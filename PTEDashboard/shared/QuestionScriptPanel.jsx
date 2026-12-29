@@ -39,8 +39,15 @@ export function QuestionScriptButton({
   );
 }
 
-export default function QuestionScriptPanel({ id, script, embedded = false }) {
+export function QuestionScriptWords({ script, className, emptyMessage }) {
   const [dictionaryWord, setDictionaryWord] = useState('');
+  return <>
+    <DictionaryPassage passage={script} onLookupWord={setDictionaryWord} className={className} emptyMessage={emptyMessage} />
+    {dictionaryWord && <DictionaryModal initialWord={dictionaryWord} onClose={() => setDictionaryWord('')} />}
+  </>;
+}
+
+export default function QuestionScriptPanel({ id, script, embedded = false }) {
   const titleId = `${id}-title`;
 
   return (
@@ -55,15 +62,11 @@ export default function QuestionScriptPanel({ id, script, embedded = false }) {
       >
         Script
       </h2>}
-      <DictionaryPassage
-        passage={script}
-        onLookupWord={setDictionaryWord}
+      <QuestionScriptWords
+        script={script}
         emptyMessage="No script has been saved for this question."
         className="px-5 py-4 text-base leading-7 text-slate-700 sm:px-6 sm:leading-8 dark:text-zinc-200"
       />
-      {dictionaryWord && (
-        <DictionaryModal nativeDialog initialWord={dictionaryWord} onClose={() => setDictionaryWord('')} />
-      )}
     </section>
   );
 }

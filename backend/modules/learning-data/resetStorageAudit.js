@@ -11,6 +11,7 @@ const payloads = {
   community_answers: ['answer_text'],
   question_issue_reports: ['reason'],
   practice_notes: ['note_text'],
+  practice_vocab_words: ['word', 'note', 'ipa'],
   skill_analytics_snapshots: ['metrics_json'],
 };
 

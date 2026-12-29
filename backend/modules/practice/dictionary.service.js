@@ -52,6 +52,17 @@ function getCachedEntry(cacheKey) {
   return hit.value;
 }
 
+export function cachedDictionaryPronunciation(word) {
+  const entry = getCachedEntry(word);
+  return { ipa: entry?.ipa || '', audioUrl: entry?.audioUrl || '' };
+}
+
+function providerAudio(value) {
+  const url = typeof value === 'string' && value.startsWith('//') ? `https:${value}` : value;
+  return typeof url === 'string' && /^https:\/\/(?:api\.dictionaryapi\.dev|upload\.wikimedia\.org)\//i.test(url)
+    ? url : undefined;
+}
+
 /**
  * Provider 1: Free Dictionary API (dictionaryapi.dev — free, no key required).
  */
@@ -68,14 +79,16 @@ async function lookupFromDictionaryDev(word, signal) {
   const definitions = [...new Set(senses.map((sense) => sense.definition).filter(Boolean))];
   if (!definitions.length) return null;
 
+  const phonetics = entries.flatMap((entry) => entry.phonetics || []);
   const ipa =
     entries.find((entry) => entry.phonetic)?.phonetic ||
-    entries.flatMap((entry) => entry.phonetics || []).find((p) => p.text)?.text ||
+    phonetics.find((p) => p.text)?.text ||
     '';
 
   return {
     word,
     ipa: ipa || undefined,
+    audioUrl: phonetics.map((phonetic) => providerAudio(phonetic.audio)).find(Boolean),
     definitions,
     examples: [...new Set(senses.map((sense) => sense.example).filter(Boolean))],
     provider: 'dictionaryapi.dev',

@@ -106,7 +106,7 @@ export async function ensureTables(dbKey, names) {
       for (const column of table.columns) {
         if (['varchar', 'char', 'text', 'longtext'].includes(column.type)) {
           column.charset = 'utf8mb4';
-          column.collation = 'utf8mb4_unicode_ci';
+          column.collation ??= 'utf8mb4_unicode_ci';
         }
       }
       try {
