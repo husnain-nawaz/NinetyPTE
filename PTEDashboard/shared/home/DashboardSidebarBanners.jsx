@@ -10,9 +10,9 @@ import useStudentLiveData from '../analytics/useStudentLiveData';
 import { DashboardVideoPlayer, VideoCover } from '../videos/DashboardVideos';
 import { readActiveSidebarBanners } from './dashboardHomeApi';
 
-function BannerImage({ banner }) {
+function BannerImage({ banner, cornerStyle }) {
   const [failed, setFailed] = useState(false);
-  return <div className="relative grid aspect-[2.75] w-full place-items-center overflow-hidden rounded-xl bg-slate-100 dark:bg-zinc-800">
+  return <div className={`relative grid aspect-[2.75] w-full place-items-center overflow-hidden bg-slate-100 dark:bg-zinc-800 ${cornerStyle}`}>
     {failed ? <span className="flex items-center gap-2 px-3 text-sm font-semibold">
       <ImageOff aria-hidden="true" className="size-4 shrink-0" />Could not load {banner.title}
     </span> : <img className="absolute inset-0 size-full object-contain" src={banner.url} alt={banner.title}
@@ -20,14 +20,14 @@ function BannerImage({ banner }) {
   </div>;
 }
 
-function SidebarPromotionCover({ banner, promotion }) {
+function SidebarPromotionCover({ banner, promotion, cornerStyle }) {
   const imageUrl = banner.url || (promotion.imageMode !== 'none' && sidebarBannerDestination(promotion.imageUrl)) || '';
   const coupon = promotion.discount?.code;
   const savings = promotionDiscountLabel(promotion.discount);
   const headline = [promotion.headlinePrefix, promotion.headlineHighlight, promotion.headlineSuffix].filter(Boolean).join(' ');
   const discountDetail = [headline.toLowerCase().includes(savings.toLowerCase()) ? '' : savings, coupon ? `Code ${coupon}` : ''].filter(Boolean).join(' · ');
   const fullImage = imageUrl && (banner.url || promotion.imageMode === 'full-banner-image');
-  return <div className="relative isolate flex aspect-[2.75] w-full items-center gap-3 overflow-hidden rounded-xl p-4 text-white"
+  return <div className={`relative isolate flex aspect-[2.75] w-full items-center gap-3 overflow-hidden p-4 text-white ${cornerStyle}`}
     style={{ background: `linear-gradient(120deg, ${promotion.bgFrom}, ${promotion.bgTo})` }}>
     {fullImage ? <>
       <img src={imageUrl} alt={banner.title} className="absolute inset-0 size-full object-contain" decoding="async" />
@@ -47,16 +47,17 @@ function SidebarPromotionCover({ banner, promotion }) {
   </div>;
 }
 
-export function SidebarBannerCover({ banner, promotion, onPlay }) {
-  if (banner.type === 'promotion' && promotion) return <SidebarPromotionCover banner={banner} promotion={promotion} />;
+export function SidebarBannerCover({ banner, promotion, onPlay, squareCorners = false }) {
+  const cornerStyle = squareCorners ? '' : 'rounded-xl';
+  if (banner.type === 'promotion' && promotion) return <SidebarPromotionCover banner={banner} promotion={promotion} cornerStyle={cornerStyle} />;
   if (banner.type === 'video') {
     return <button type="button" aria-label={`Play ${banner.title}`} onClick={() => onPlay(banner)}
-      className="group block w-full cursor-pointer rounded-xl text-left focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-theme-primary">
-      <VideoCover key={`${banner.url}:${banner.thumbnailUrl}`} video={banner} banner />
+      className={`group block w-full cursor-pointer text-left focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-theme-primary ${cornerStyle}`}>
+      <VideoCover key={`${banner.url}:${banner.thumbnailUrl}`} video={banner} banner squareCorners={squareCorners} />
     </button>;
   }
-  return banner.url ? <BannerImage key={banner.url} banner={banner} /> :
-    <div className="flex aspect-[2.75] items-center justify-between gap-3 rounded-xl bg-theme-secondary p-4 font-bold text-theme-on-secondary">
+  return banner.url ? <BannerImage key={banner.url} banner={banner} cornerStyle={cornerStyle} /> :
+    <div className={`flex aspect-[2.75] items-center justify-between gap-3 bg-theme-secondary p-4 font-bold text-theme-on-secondary ${cornerStyle}`}>
       <span className="line-clamp-2">{banner.title}</span>
       <ArrowUpRight aria-hidden="true" className="size-5 shrink-0" />
     </div>;
@@ -142,9 +143,9 @@ export default function DashboardSidebarBanners({ track }) {
         }}>
         {[current, next].filter(Boolean).map(({ banner, promotion }, position) => {
           const isNext = position === 1;
-          const cover = <SidebarBannerCover banner={banner} promotion={promotion} onPlay={setPlaying} />;
+          const cover = <SidebarBannerCover banner={banner} promotion={promotion} onPlay={setPlaying} squareCorners />;
           const destination = promotionCheckoutUrl(banner.destination || sidebarBannerDestination(promotion?.ctaUrl), promotion);
-          const linkStyle = 'block rounded-xl focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-theme-primary';
+          const linkStyle = 'block focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-theme-primary';
           return <div key={banner.id} className="w-full shrink-0" aria-hidden={isNext || undefined} inert={isNext || sliding}>
             {destination?.startsWith('/') ? <Link to={destination} className={linkStyle}>{cover}</Link>
               : destination ? <a href={destination} target="_blank" rel="noopener noreferrer" className={linkStyle}>{cover}</a> : cover}

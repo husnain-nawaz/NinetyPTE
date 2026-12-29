@@ -15,13 +15,13 @@ export function useDashboardContent(track) {
   return useStudentLiveData(load, { refreshMs: 60_000 });
 }
 
-export function VideoCover({ video, banner = false }) {
+export function VideoCover({ video, banner = false, squareCorners = false }) {
   const source = dashboardVideoSource(video.url);
   const [imageState, setImageState] = useState('loading');
   const imageUrl = dashboardImageUrl(video.thumbnailUrl) || (source?.type === 'youtube' ? `https://i.ytimg.com/vi/${source.id}/hqdefault.jpg` : '');
   const showImage = imageUrl && imageState !== 'error';
 
-  return <div className={`relative isolate grid w-full place-items-center overflow-hidden rounded-xl bg-theme-secondary text-white ${banner ? 'aspect-[2.75]' : 'aspect-video'}`}>
+  return <div className={`relative isolate grid w-full place-items-center overflow-hidden bg-theme-secondary text-white ${squareCorners ? '' : 'rounded-xl'} ${banner ? 'aspect-[2.75]' : 'aspect-video'}`}>
     {showImage && <>
       <img src={imageUrl} alt="" decoding="async" onLoad={() => setImageState('ready')} onError={() => setImageState('error')}
         className={`absolute inset-0 size-full ${banner ? 'object-contain' : 'object-cover'} ${imageState === 'ready' ? 'opacity-100' : 'opacity-0'}`} />
