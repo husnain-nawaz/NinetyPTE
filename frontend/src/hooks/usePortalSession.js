@@ -7,19 +7,21 @@ export default function usePortalSession() {
   useEffect(() => {
     let active = true;
     function refresh() {
-      if (document.visibilityState !== 'visible') return;
       restoreOrVerifySession().catch(() => null).finally(() => {
         if (active) setChecking(false);
       });
     }
+    function refreshWhenVisible() {
+      if (document.visibilityState === 'visible') refresh();
+    }
     refresh();
-    window.addEventListener('focus', refresh);
-    document.addEventListener('visibilitychange', refresh);
-    const timer = window.setInterval(refresh, 30_000);
+    window.addEventListener('focus', refreshWhenVisible);
+    document.addEventListener('visibilitychange', refreshWhenVisible);
+    const timer = window.setInterval(refreshWhenVisible, 30_000);
     return () => {
       active = false;
-      window.removeEventListener('focus', refresh);
-      document.removeEventListener('visibilitychange', refresh);
+      window.removeEventListener('focus', refreshWhenVisible);
+      document.removeEventListener('visibilitychange', refreshWhenVisible);
       window.clearInterval(timer);
     };
   }, []);

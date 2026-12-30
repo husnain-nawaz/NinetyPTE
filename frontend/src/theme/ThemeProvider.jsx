@@ -23,7 +23,7 @@ export default function ThemeProvider({ children, initialTheme }) {
   const { regionalThemeCountry } = usePromotions();
   const [siteThemeConfig, setSiteThemeConfig] = useState(initialTheme.config);
   const [previewTheme, setPreviewTheme] = useState(null);
-  const [eventDesignState, setEventDesignState] = useState(initialTheme.eventDesign);
+  const [eventDesignState, setEventDesignState] = useState(null);
   const [themeLoading, setThemeLoading] = useState(!initialTheme.fromDocument);
   const [themeSaving, setThemeSaving] = useState(false);
   const [scheduleTime, setScheduleTime] = useState(initialTheme.scheduleTime);

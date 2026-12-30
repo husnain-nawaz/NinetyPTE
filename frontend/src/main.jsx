@@ -5,10 +5,9 @@ import './theme/themeRuntime.css'
 import App from './App.jsx'
 import { initializeSiteTheme } from './theme/siteThemeStartup.js'
 
-initializeSiteTheme().then((initialTheme) => {
-  createRoot(document.getElementById('root')).render(
-    <StrictMode>
-      <App initialTheme={initialTheme} />
-    </StrictMode>,
-  )
-})
+const initialTheme = initializeSiteTheme()
+createRoot(document.getElementById('root')).render(
+  <StrictMode>
+    <App initialTheme={initialTheme} />
+  </StrictMode>,
+)

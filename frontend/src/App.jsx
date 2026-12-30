@@ -1,4 +1,4 @@
-import { Suspense, useEffect } from 'react';
+import { lazy, Suspense, useEffect } from 'react';
 import { BrowserRouter, Routes, Route, Navigate, useLocation } from 'react-router-dom';
 import { isAuthRoutePath, monitorAuthSession, restoreOrVerifySession, saveCommunityAudioPrivacy } from './utils/auth';
 import { readBrowserProfilePreferences } from './utils/browserProfilePreferences';
@@ -7,92 +7,93 @@ import { ACCOUNT_RESTRICTED_PATH } from '../../backend/shared/accountAccess.js';
 import { APEX_PANEL_PATH, isApexPanelPath } from '../../backend/shared/apexPanel.js';
 import GuestOnlyRoute from './components/auth/GuestOnlyRoute';
 import ScrollRestoration from './components/common/ScrollRestoration';
+import RouteErrorBoundary from './components/common/RouteErrorBoundary';
 import Navbar from './components/navbar/Navbar';
 import Footer from './components/landing/Footer';
 import { EVENT_THEME_PREVIEW_PARAM, useEventRoutePreview } from './theme/useEventRoutePreview';
 import PublicSupportChat from './components/landing/PublicSupportChat';
-import LandingPage from './pages/LandingPage';
-import PricingPage from './pages/PricingPage';
-import BookExamPage from './pages/BookExamPage';
-import MobileAppPage from './pages/MobileAppPage';
-import InstituteSoftwarePage from './pages/InstituteSoftwarePage';
-import AboutPTEPage from './pages/AboutPTEPage';
-import AboutUsPage from './pages/AboutUsPage';
-import EventsPage from './pages/EventsPage';
-import PTEJobsPage from './pages/PTEJobsPage';
-import TrainTheTrainerPage from './pages/TrainTheTrainerPage';
-import PTEForGermanyPage from './pages/PTEForGermanyPage';
-import PTEForSingaporePage from './pages/PTEForSingaporePage';
-import PTEForIrelandPage from './pages/PTEForIrelandPage';
-import PTEForAustraliaPage from './pages/PTEForAustraliaPage';
-import PTEForNewZealandPage from './pages/PTEForNewZealandPage';
-import PTEForUSAPage from './pages/PTEForUSAPage';
-import PTEForUKPage from './pages/PTEForUKPage';
-import PTEForCanadaPage from './pages/PTEForCanadaPage';
-import PTEAcademicUKVIExamPage from './pages/PTEAcademicUKVIExamPage';
-import PTECoreExamPage from './pages/PTECoreExamPage';
-import PTECoreScoreCalculatorPage from './pages/PTECoreScoreCalculatorPage';
-import PTECoreSpeakingPracticePage from './pages/PTECoreSpeakingPracticePage';
-import PTECoreWritingPracticePage from './pages/PTECoreWritingPracticePage';
-import PTECoreReadingPracticePage from './pages/PTECoreReadingPracticePage';
-import PTECoreListeningPracticePage from './pages/PTECoreListeningPracticePage';
-import PTESpeakingPracticePage from './pages/PTESpeakingPracticePage';
-import BlogPage from './blog/BlogPage';
-import BlogDetailPage from './blog/BlogDetailPage';
-import PTEWritingPracticePage from './pages/PTEWritingPracticePage';
-import PTEReadingPracticePage from './pages/PTEReadingPracticePage';
-import PTEListeningPracticePage from './pages/PTEListeningPracticePage';
-import PTEScoreCalculatorPage from './pages/PTEScoreCalculatorPage';
-import MockTestsPage from './pages/MockTestsPage';
-import PTEOnlineCoursePage from './pages/PTEOnlineCoursePage';
-import PTEMaterialPage from './pages/PTEMaterialPage';
-import PTEAcceptancePage from './pages/PTEAcceptancePage';
-import OnTestDayPage from './pages/OnTestDayPage';
-import ContactPage from './pages/ContactPage';
-import AuthPage from './pages/AuthPage';
-import AccountRestrictedPage from './pages/AccountRestrictedPage';
-import DisclaimerPage from './pages/DisclaimerPage';
 import { ThemeProvider } from './theme';
 import { DashboardPromoSlot, PromoOverlayRenderer, PromotionsProvider } from './promotions';
 import { NotificationProvider } from './notifications';
-import {
-  PTEDashboard,
-  PortalProvider,
-  PTEAnalyticsPage,
-  PTEQuestionWeightagePage,
-  PTEPracticeHistoryPage,
-  PTEStrategyVideosPage,
-  PTEVocabBankPage,
-  PTEStudyToolsPage,
-  PTECoreDashboardPage,
-  PTECoreAnalyticsPage,
-  PTECoreExamPatternPage,
-  PTECoreStrategyVideosPage,
-  PTECoreVocabBankPage,
-  PTECoreStudyToolsPage,
-  PTEPracticePage,
-  PTEQuestionSearchPage,
-  PortalProfilePage,
-  PortalBuySubscriptionPage,
-  PortalCompatibilityPage,
-  PortalHelpDeskPage,
-  PortalMockAiFeedbackPage,
-  PortalMockAnalyticsPage,
-  PortalMockResultPage,
-  PortalMockTestsPage,
-  PortalScoreFeedbackPage,
-  PortalScoreHistoryPage,
-  PortalSectionPracticeHistoryPage,
-  CyanBarsLoader,
-  ProtectedRoute,
-} from '../../PTEDashboard';
-import { ApexPanel, ApexPanelRoute } from '../../ApexPanel';
+import ApexPanelRoute from '../../ApexPanel/ApexPanelRoute';
+import CyanBarsLoader from '../../PTEDashboard/shared/CyanBarsLoader';
+import PortalProvider from '../../PTEDashboard/shared/PortalProvider';
+import ProtectedRoute from '../../PTEDashboard/shared/ProtectedRoute';
 import { getPublicPagePath } from '../../backend/shared/publicPages.js';
 import { getLandingPagePath, getManagedPuckPagePath, getPublicCmsPagePath } from '../../backend/shared/cmsPages.js';
 import { SEO_PREVIEW_PARAM } from '../../ApexPanel/plugins/power-seo/auditPreview';
 import { applyPageHead } from '../../ApexPanel/plugins/power-seo/applyPageHead';
 import PublishedPageSections from '../../ApexPanel/plugins/puck/PublishedPageSections';
 import { PUCK_BASE_PREVIEW_PARAM } from '../../ApexPanel/plugins/puck/puckEditorRoute';
+
+const LandingPage = lazy(() => import('./pages/LandingPage'));
+const PricingPage = lazy(() => import('./pages/PricingPage'));
+const BookExamPage = lazy(() => import('./pages/BookExamPage'));
+const MobileAppPage = lazy(() => import('./pages/MobileAppPage'));
+const InstituteSoftwarePage = lazy(() => import('./pages/InstituteSoftwarePage'));
+const AboutPTEPage = lazy(() => import('./pages/AboutPTEPage'));
+const AboutUsPage = lazy(() => import('./pages/AboutUsPage'));
+const EventsPage = lazy(() => import('./pages/EventsPage'));
+const PTEJobsPage = lazy(() => import('./pages/PTEJobsPage'));
+const TrainTheTrainerPage = lazy(() => import('./pages/TrainTheTrainerPage'));
+const PTEForGermanyPage = lazy(() => import('./pages/PTEForGermanyPage'));
+const PTEForSingaporePage = lazy(() => import('./pages/PTEForSingaporePage'));
+const PTEForIrelandPage = lazy(() => import('./pages/PTEForIrelandPage'));
+const PTEForAustraliaPage = lazy(() => import('./pages/PTEForAustraliaPage'));
+const PTEForNewZealandPage = lazy(() => import('./pages/PTEForNewZealandPage'));
+const PTEForUSAPage = lazy(() => import('./pages/PTEForUSAPage'));
+const PTEForUKPage = lazy(() => import('./pages/PTEForUKPage'));
+const PTEForCanadaPage = lazy(() => import('./pages/PTEForCanadaPage'));
+const PTEAcademicUKVIExamPage = lazy(() => import('./pages/PTEAcademicUKVIExamPage'));
+const PTECoreExamPage = lazy(() => import('./pages/PTECoreExamPage'));
+const PTECoreScoreCalculatorPage = lazy(() => import('./pages/PTECoreScoreCalculatorPage'));
+const PTECoreSpeakingPracticePage = lazy(() => import('./pages/PTECoreSpeakingPracticePage'));
+const PTECoreWritingPracticePage = lazy(() => import('./pages/PTECoreWritingPracticePage'));
+const PTECoreReadingPracticePage = lazy(() => import('./pages/PTECoreReadingPracticePage'));
+const PTECoreListeningPracticePage = lazy(() => import('./pages/PTECoreListeningPracticePage'));
+const PTESpeakingPracticePage = lazy(() => import('./pages/PTESpeakingPracticePage'));
+const BlogPage = lazy(() => import('./blog/BlogPage'));
+const BlogDetailPage = lazy(() => import('./blog/BlogDetailPage'));
+const PTEWritingPracticePage = lazy(() => import('./pages/PTEWritingPracticePage'));
+const PTEReadingPracticePage = lazy(() => import('./pages/PTEReadingPracticePage'));
+const PTEListeningPracticePage = lazy(() => import('./pages/PTEListeningPracticePage'));
+const PTEScoreCalculatorPage = lazy(() => import('./pages/PTEScoreCalculatorPage'));
+const MockTestsPage = lazy(() => import('./pages/MockTestsPage'));
+const PTEOnlineCoursePage = lazy(() => import('./pages/PTEOnlineCoursePage'));
+const PTEMaterialPage = lazy(() => import('./pages/PTEMaterialPage'));
+const PTEAcceptancePage = lazy(() => import('./pages/PTEAcceptancePage'));
+const OnTestDayPage = lazy(() => import('./pages/OnTestDayPage'));
+const ContactPage = lazy(() => import('./pages/ContactPage'));
+const AuthPage = lazy(() => import('./pages/AuthPage'));
+const AccountRestrictedPage = lazy(() => import('./pages/AccountRestrictedPage'));
+const DisclaimerPage = lazy(() => import('./pages/DisclaimerPage'));
+const PTEDashboard = lazy(() => import('../../PTEDashboard/PTEDashboardRouter'));
+const PTEAnalyticsPage = lazy(() => import('../../PTEDashboard/PTEAnalyticsRouter'));
+const PTEQuestionWeightagePage = lazy(() => import('../../PTEDashboard/PTEAcademic/weightage/AcademicQuestionWeightagePage'));
+const PTEPracticeHistoryPage = lazy(() => import('../../PTEDashboard/PTEAcademic/history/AcademicPracticeHistoryPage'));
+const PTEStrategyVideosPage = lazy(() => import('../../PTEDashboard/PTEStrategyVideosRouter'));
+const PTEVocabBankPage = lazy(() => import('../../PTEDashboard/PTEVocabBankRouter'));
+const PTEStudyToolsPage = lazy(() => import('../../PTEDashboard/PTEStudyToolsRouter'));
+const PTECoreDashboardPage = lazy(() => import('../../PTEDashboard/PTECore/home/CoreDashboardPage'));
+const PTECoreAnalyticsPage = lazy(() => import('../../PTEDashboard/PTECore/analytics/CoreAnalyticsPage'));
+const PTECoreExamPatternPage = lazy(() => import('../../PTEDashboard/PTECore/exam-pattern/CoreExamPatternPage'));
+const PTECoreStrategyVideosPage = lazy(() => import('../../PTEDashboard/PTECore/videos/CoreStrategyVideosPage'));
+const PTECoreVocabBankPage = lazy(() => import('../../PTEDashboard/PTECore/vocab/CoreVocabBankPage'));
+const PTECoreStudyToolsPage = lazy(() => import('../../PTEDashboard/PTECore/study-tools/CoreStudyToolsPage'));
+const PTEPracticePage = lazy(() => import('../../PTEDashboard/PTEPracticeWorkspaceRouter'));
+const PTEQuestionSearchPage = lazy(() => import('../../PTEDashboard/shared/search/QuestionSearchPage'));
+const PortalProfilePage = lazy(() => import('../../PTEDashboard/shared/profile/PortalProfilePage'));
+const PortalBuySubscriptionPage = lazy(() => import('../../PTEDashboard/shared/subscription/PortalBuySubscriptionPage'));
+const PortalCompatibilityPage = lazy(() => import('../../PTEDashboard/shared/compatibility/PortalCompatibilityPage'));
+const PortalHelpDeskPage = lazy(() => import('../../PTEDashboard/shared/contact/PortalHelpDeskPage'));
+const PortalMockAiFeedbackPage = lazy(() => import('../../PTEDashboard/mock-tests/PortalMockAiFeedbackPage'));
+const PortalMockAnalyticsPage = lazy(() => import('../../PTEDashboard/mock-tests/analytics/PortalMockAnalyticsPage'));
+const PortalMockResultPage = lazy(() => import('../../PTEDashboard/mock-tests/view-score/PortalMockResultPage'));
+const PortalMockTestsPage = lazy(() => import('../../PTEDashboard/mock-tests/PortalMockTestsPage'));
+const PortalScoreFeedbackPage = lazy(() => import('../../PTEDashboard/shared/score-feedback/PortalScoreFeedbackPage'));
+const PortalScoreHistoryPage = lazy(() => import('../../PTEDashboard/mock-tests/score-history/PortalScoreHistoryPage'));
+const PortalSectionPracticeHistoryPage = lazy(() => import('../../PTEDashboard/shared/history/SectionPracticeHistoryPage'));
+const ApexPanel = lazy(() => import('../../ApexPanel/ApexPanel'));
 
 function AppContent() {
   const location = useLocation();
@@ -191,8 +192,9 @@ function AppContent() {
 
       {/* Dynamic Route View */}
       <main className={basePagePreview ? 'flex-1 [&>.min-h-screen]:min-h-0' : 'flex-1'} inert={basePagePreview || undefined}>
-        <Suspense fallback={basePagePreview ? null : <CyanBarsLoader fullScreen />}>
-          <Routes>
+        <RouteErrorBoundary navigationKey={location.key}>
+          <Suspense fallback={basePagePreview ? null : <CyanBarsLoader fullScreen={hideChrome} />}>
+            <Routes>
           <Route path={ACCOUNT_RESTRICTED_PATH} element={<AccountRestrictedPage />} />
           <Route path="/" element={<LandingPage />} />
           <Route path="/landing/:slug" element={<PublishedPageSections key={location.pathname} path={landingPagePath} standalone auditPreview={auditPreview} />} />
@@ -1064,9 +1066,10 @@ function AppContent() {
             }
           />
           <Route path="*" element={<Navigate to="/" replace />} />
-          </Routes>
-        </Suspense>
-        {publicPagePath && !basePagePreview && <PublishedPageSections key={publicPagePath} path={publicPagePath} auditPreview={auditPreview} />}
+            </Routes>
+          </Suspense>
+          {publicPagePath && !basePagePreview && <PublishedPageSections key={publicPagePath} path={publicPagePath} auditPreview={auditPreview} />}
+        </RouteErrorBoundary>
       </main>
 
       {/* Comprehensive Site Footer (hidden on dedicated auth and minimal legal pages) */}

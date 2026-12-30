@@ -1,10 +1,10 @@
 import { useLayoutEffect, useRef } from 'react';
-import { createPortal } from 'react-dom';
 import { useLocation, useNavigationType } from 'react-router-dom';
 
 const STORAGE_KEY = 'ninetypte_scroll_positions_v1';
 const MAX_SAVED_ENTRIES = 60;
 const RESTORE_TIMEOUT_MS = 5000;
+const SCROLL_KEYS = new Set([' ', 'ArrowUp', 'ArrowDown', 'PageUp', 'PageDown', 'Home', 'End']);
 
 function getEntryKey({ pathname, search, hash }, key) {
   return `${key}:${pathname}${search}${hash}`;
@@ -37,35 +37,40 @@ function savePosition(key, position) {
 
 function restoreScroll(targetDocument, position, onRestored) {
   const viewport = targetDocument.defaultView;
-  const root = targetDocument.documentElement;
-  const scrollArea = targetDocument.scrollingElement || root;
-  let frame;
-  let timeout;
+  const scrollArea = targetDocument.scrollingElement || targetDocument.documentElement;
+  const observer = new viewport.ResizeObserver(() => restore());
+  const timeout = viewport.setTimeout(() => restore(true), RESTORE_TIMEOUT_MS);
 
   function stop() {
-    viewport.cancelAnimationFrame(frame);
+    observer.disconnect();
     viewport.clearTimeout(timeout);
-    delete root.dataset.scrollRestoring;
+    viewport.removeEventListener('wheel', finish);
+    viewport.removeEventListener('pointerdown', finish);
+    viewport.removeEventListener('keydown', handleKey);
+  }
+
+  function finish() {
+    stop();
+    onRestored(viewport.scrollY);
+  }
+
+  function handleKey(event) {
+    if (SCROLL_KEYS.has(event.key)) finish();
   }
 
   function restore(force = false) {
     const maxScroll = Math.max(0, scrollArea.scrollHeight - scrollArea.clientHeight);
-    if (force || position <= maxScroll + 1) {
-      const top = Math.min(position, maxScroll);
-      viewport.scrollTo({ top, behavior: 'instant' });
-      if (force || Math.abs(viewport.scrollY - top) <= 1) {
-        onRestored(viewport.scrollY);
-        stop();
-        return;
-      }
-    }
-
-    // Hold the loading view until the content can reach the saved position.
-    root.dataset.scrollRestoring = '';
-    frame = viewport.requestAnimationFrame(() => restore());
+    if (!force && position > maxScroll + 1) return;
+    viewport.scrollTo({ top: Math.min(position, maxScroll), behavior: 'instant' });
+    finish();
   }
 
-  timeout = viewport.setTimeout(() => restore(true), RESTORE_TIMEOUT_MS);
+  // Keep the page usable while it grows and let user input take over scrolling.
+  observer.observe(targetDocument.body);
+  observer.observe(scrollArea);
+  viewport.addEventListener('wheel', finish, { passive: true });
+  viewport.addEventListener('pointerdown', finish, { passive: true });
+  viewport.addEventListener('keydown', handleKey);
   restore();
   return stop;
 }
@@ -116,11 +121,5 @@ export default function ScrollRestoration({ targetDocument = document, scope = '
     };
   }, [canRestore, hash, key, navigationType, pathname, scope, search, targetDocument]);
 
-  if (!canRestore) return null;
-  return createPortal(
-    <div className="scroll-restoration-placeholder">
-      <p role="status" className="sr-only">Restoring page position…</p>
-    </div>,
-    targetDocument.body,
-  );
+  return null;
 }
