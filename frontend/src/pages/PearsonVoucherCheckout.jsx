@@ -1,9 +1,11 @@
 import { useId, useLayoutEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { Ticket, X } from 'lucide-react';
+import { ArrowRight, CheckCircle2, Gift, MapPin, Ticket, X } from 'lucide-react';
 import { checkoutAmounts } from '../../../backend/shared/subscriptionCheckout.js';
 import { PEARSON_PRACTICE_DAYS, PEARSON_VOUCHER_PRICE, PEARSON_VOUCHER_PRODUCTS } from '../../../backend/modules/vouchers/voucherTypes.js';
 import { subscriptionRequest } from '../../../PTEDashboard/shared/subscription/subscriptionApi.js';
+
+const primaryButton = 'inline-flex min-h-11 cursor-pointer items-center justify-center gap-2 rounded-xl bg-[#086d7e] px-4 py-2.5 text-sm font-bold text-white hover:bg-[#075666] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-cyan-700 disabled:cursor-default disabled:opacity-60';
 
 export default function PearsonVoucherCheckout({ planCode, onClose }) {
   const [order, setOrder] = useState(null);
@@ -38,32 +40,36 @@ export default function PearsonVoucherCheckout({ planCode, onClose }) {
 
   return <dialog ref={dialog} aria-labelledby={heading}
     onCancel={(event) => { event.preventDefault(); if (!saving) onClose(); }}
-    className="m-auto max-h-[calc(100dvh-2rem)] w-[calc(100%-2rem)] max-w-lg overflow-y-auto rounded-2xl border border-slate-200 bg-white p-5 text-slate-900 shadow-xl backdrop:bg-slate-950/60 sm:p-6">
-    <form onSubmit={submit} className="space-y-4">
-      <div className="flex items-center gap-3">
-        <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-cyan-50 text-cyan-800"><Ticket aria-hidden="true" className="size-5" /></span>
-        <h2 id={heading} className="flex-1 text-lg font-extrabold">{title} exam voucher</h2>
-        <button type="button" disabled={saving} onClick={onClose} aria-label="Close checkout" className="grid size-11 shrink-0 cursor-pointer place-items-center rounded-lg hover:bg-slate-100 disabled:opacity-50"><X aria-hidden="true" className="size-5" /></button>
+    className="m-auto max-h-[calc(100dvh-1.5rem)] w-[calc(100%-1.5rem)] max-w-lg overflow-y-auto overscroll-contain rounded-3xl border border-slate-200 bg-white p-0 text-slate-900 shadow-2xl backdrop:bg-slate-950/55 backdrop:backdrop-blur-[2px]">
+    <form onSubmit={submit}>
+      <header className="flex items-start gap-3 bg-[#0b304c] px-4 py-5 text-white sm:px-6 sm:py-6">
+        <span className="grid size-11 shrink-0 place-items-center rounded-2xl bg-white/10 text-cyan-200"><Ticket aria-hidden="true" className="size-5" /></span>
+        <h2 id={heading} className="min-w-0 flex-1 self-center text-lg font-extrabold tracking-tight sm:text-xl">{title} exam voucher</h2>
+        <button type="button" disabled={saving} onClick={onClose} aria-label="Close checkout" className="grid size-11 shrink-0 cursor-pointer place-items-center rounded-xl text-white/85 hover:bg-white/10 focus-visible:outline-2 focus-visible:outline-white disabled:opacity-50"><X aria-hidden="true" className="size-5" /></button>
+      </header>
+      <div className="space-y-4 p-4 sm:p-6">
+        <dl className="divide-y divide-slate-200 overflow-hidden rounded-2xl border border-slate-200 text-sm">
+          <div className="flex items-center justify-between gap-3 px-4 py-3"><dt className="flex items-center gap-2 text-slate-600"><MapPin aria-hidden="true" className="size-4 shrink-0" />Test country</dt><dd className="font-semibold">Pakistan</dd></div>
+          <div className="flex items-center justify-between gap-3 px-4 py-3"><dt className="flex items-center gap-2 text-slate-600"><Gift aria-hidden="true" className="size-4 shrink-0" />NinetyPTE practice bonus</dt><dd className="shrink-0 font-semibold">{PEARSON_PRACTICE_DAYS} days</dd></div>
+          <div className="flex items-center justify-between gap-3 bg-sky-50 px-4 py-3"><dt className="font-semibold text-[#0b4a7b]">Amount to pay</dt><dd className="text-lg font-extrabold tracking-tight text-[#0b4a7b]">PKR {Number(order?.amount ?? amount).toLocaleString('en-PK')}</dd></div>
+        </dl>
+        {order ? <div className="space-y-3" role="status">
+          <div className="flex gap-3 rounded-2xl border border-emerald-200 bg-emerald-50 p-4 text-sm text-emerald-950">
+            <CheckCircle2 aria-hidden="true" className="mt-0.5 size-5 shrink-0 text-emerald-700" />
+            <div><p className="font-bold">Order #{order.transactionId} saved</p><p className="mt-1 leading-relaxed">Share the order number with support to complete payment. We’ll notify you in the Student Portal when your voucher is issued.</p></div>
+          </div>
+          <div className="flex flex-wrap gap-2">
+            <Link to={planCode === 'pearson-core' ? '/v1/core/contact' : '/v1/contact'} className={primaryButton}>Contact support <ArrowRight aria-hidden="true" className="size-4" /></Link>
+            <Link to="/v1/profile/vouchers" className="inline-flex min-h-11 items-center rounded-xl border border-slate-200 px-4 text-sm font-bold text-[#0b4a7b] hover:bg-sky-50 focus-visible:outline-2 focus-visible:outline-cyan-700">My Vouchers</Link>
+          </div>
+        </div> : <>
+          <p className="text-sm leading-relaxed text-slate-700">Create an order and contact support to complete payment. Your issued code will appear in My Vouchers.</p>
+          {error && <p role="alert" className="rounded-xl bg-rose-50 p-3 text-sm font-semibold text-rose-800">{error}</p>}
+          <button type="submit" disabled={saving} className={`${primaryButton} w-full`}>
+            {saving ? 'Creating order…' : 'Create payment order'}<ArrowRight aria-hidden="true" className="size-4" />
+          </button>
+        </>}
       </div>
-      <dl className="space-y-2 rounded-xl bg-slate-50 p-4 text-sm">
-        <div className="flex justify-between gap-3"><dt>Test country</dt><dd className="font-semibold">Pakistan</dd></div>
-        <div className="flex justify-between gap-3"><dt>NinetyPTE practice bonus</dt><dd className="font-semibold">{PEARSON_PRACTICE_DAYS} days</dd></div>
-        <div className="flex justify-between gap-3 border-t border-slate-200 pt-2"><dt>Amount to pay</dt><dd className="font-extrabold">PKR {Number(order?.amount ?? amount).toLocaleString('en-PK')}</dd></div>
-      </dl>
-      {order ? <div className="space-y-3 rounded-xl border border-emerald-200 bg-emerald-50 p-4 text-sm text-emerald-950" role="status">
-        <p className="font-bold">Order #{order.transactionId} saved</p>
-        <p>Share this order number with support to complete payment. We’ll notify you in the Student Portal when your voucher is issued.</p>
-        <div className="flex flex-wrap gap-4 font-bold">
-          <Link to={planCode === 'pearson-core' ? '/v1/core/contact' : '/v1/contact'} className="underline">Contact support</Link>
-          <Link to="/v1/profile/vouchers" className="underline">My Vouchers</Link>
-        </div>
-      </div> : <>
-        <p className="text-sm text-slate-700">Create an order, then contact support to complete payment. Track confirmation and get your issued code in My Vouchers.</p>
-        {error && <p role="alert" className="text-sm font-semibold text-rose-700">{error}</p>}
-        <button type="submit" disabled={saving} className="min-h-11 w-full cursor-pointer rounded-xl bg-cyan-700 px-4 font-bold text-white hover:bg-cyan-800 disabled:opacity-50">
-          {saving ? 'Creating order…' : 'Create payment order'}
-        </button>
-      </>}
     </form>
   </dialog>;
 }

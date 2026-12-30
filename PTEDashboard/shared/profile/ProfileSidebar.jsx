@@ -30,8 +30,8 @@ const SIDEBAR_ITEMS = [
  */
 export default function ProfileSidebar({ activeSection, onOpenLogout }) {
   return (
-    <aside className="bg-white rounded-2xl border border-slate-200/80 p-3 shadow-2xs">
-      <nav aria-label="Profile navigation" className="divide-y divide-slate-100">
+    <aside className="rounded-2xl border border-slate-200/80 bg-white p-3 shadow-2xs dark:group-data-[voucher-profile]:border-zinc-800 dark:group-data-[voucher-profile]:bg-zinc-900">
+      <nav aria-label="Profile navigation" className="divide-y divide-slate-100 dark:group-data-[voucher-profile]:divide-zinc-800">
         {SIDEBAR_ITEMS.map(({ id, label, to, Icon }) => {
           const isActive = activeSection === id;
           return (
@@ -40,8 +40,8 @@ export default function ProfileSidebar({ activeSection, onOpenLogout }) {
               to={to}
               className={`flex items-center justify-between px-3 py-3.5 text-xs sm:text-[13px] transition rounded-lg ${
                 isActive
-                  ? 'text-[#00b4c6] font-bold bg-[#f1fbfc]'
-                  : 'text-slate-600 font-medium hover:text-[#0c4a7e] hover:bg-slate-50/70'
+                  ? 'bg-[#f1fbfc] font-bold text-[#007f8d] dark:group-data-[voucher-profile]:bg-sky-400/10 dark:group-data-[voucher-profile]:text-sky-200'
+                  : 'font-medium text-slate-600 hover:bg-slate-50/70 hover:text-[#0c4a7e] dark:group-data-[voucher-profile]:text-zinc-300 dark:group-data-[voucher-profile]:hover:bg-zinc-800'
               }`}
             >
               <span className="flex items-center gap-3">
@@ -56,7 +56,7 @@ export default function ProfileSidebar({ activeSection, onOpenLogout }) {
         <button
           type="button"
           onClick={onOpenLogout}
-          className="w-full flex items-center justify-between px-3 py-3.5 text-xs sm:text-[13px] text-slate-600 font-medium hover:text-rose-600 hover:bg-rose-50/60 rounded-lg transition cursor-pointer"
+          className="flex w-full cursor-pointer items-center justify-between rounded-lg px-3 py-3.5 text-xs font-medium text-slate-600 transition hover:bg-rose-50/60 hover:text-rose-600 sm:text-[13px] dark:group-data-[voucher-profile]:text-zinc-300 dark:group-data-[voucher-profile]:hover:bg-rose-500/10"
         >
           <span className="flex items-center gap-3">
             <LogOut className="w-4 h-4 shrink-0" />

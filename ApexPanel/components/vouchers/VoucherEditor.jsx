@@ -1,5 +1,5 @@
 import { useEffect, useId, useState } from 'react';
-import { Ticket } from 'lucide-react';
+import { Ticket, UserRound } from 'lucide-react';
 import { accountKeyFromNumber, formatAccountNumber } from '../../../backend/shared/accountNumber.js';
 import { EXAM_VOUCHER_TYPES } from '../../../backend/modules/vouchers/voucherTypes.js';
 import { MOCK_PACK_SIZES } from '../../../backend/shared/subscriptionCheckout.js';
@@ -7,6 +7,7 @@ import { checkoutProductName } from '../../../backend/shared/checkoutProducts.js
 import { MAX_COMMERCE_INTEGER } from '../../../backend/shared/commerceRecords.js';
 import { countryOptions } from '../../../frontend/src/utils/countryRegions';
 import { Shimmer } from '../../../frontend/src/components/common/LoadingSkeleton';
+import { voucherStatusLabel } from '../../../frontend/src/components/common/voucherStatusLabel';
 import CommerceRecordEditor from '../commerce/CommerceRecordEditor';
 import { fieldClass, labelClass } from '../commerce/recordDisplay';
 import { fetchPearsonStock } from './voucherApi';
@@ -41,7 +42,7 @@ function ExamFields({ draft, update, fixed }) {
 function AccountField({ draft, update, record }) {
   return <label className={labelClass}>Student account number
     <input className={fieldClass} inputMode="numeric" maxLength={13} required={!record} readOnly={Boolean(record)}
-      value={draft.accountNumber} onChange={(event) => update('accountNumber', event.target.value)} />
+      placeholder="12-digit account number" value={draft.accountNumber} onChange={(event) => update('accountNumber', event.target.value)} />
   </label>;
 }
 
@@ -74,7 +75,7 @@ function InventoryField({ draft, update }) {
     <input className={fieldClass} inputMode="numeric" list={listId} disabled={Boolean(draft.voucherCode)}
       value={draft.stockId} onChange={(event) => update('stockId', event.target.value)} />
     <datalist id={listId}>{matches?.map((item) => <option key={item.id} value={item.id} label={`${item.code}${item.expires_on ? ` · ${item.expires_on}` : ''}`} />)}</datalist>
-    <span className="mt-1 flex min-h-4 items-center font-normal text-slate-600 dark:text-zinc-400">
+    <span className="mt-1.5 flex min-h-4 items-center text-xs font-normal text-slate-600 dark:text-zinc-400">
       {matches ? 'Choose a matching inventory ID or enter a code below.' : <Shimmer className="h-3 w-40" />}
     </span>
   </label>;
@@ -83,8 +84,11 @@ function InventoryField({ draft, update }) {
 function VoucherFields({ draft, update, record }) {
   const fixed = Boolean(record?.paymentId || record?.voucher_code);
   return <>
-    {record?.customer && <p className="text-sm break-words">{record.customer.name} · {record.customer.email}</p>}
-    <div className="grid gap-4 sm:grid-cols-2">
+    {record?.customer && <div className="flex items-center gap-3 rounded-2xl border border-slate-200 bg-slate-50 p-3 dark:border-zinc-800 dark:bg-zinc-900">
+      <span className="grid size-9 shrink-0 place-items-center rounded-xl bg-white text-slate-600 dark:bg-zinc-800 dark:text-zinc-300"><UserRound aria-hidden="true" className="size-4" /></span>
+      <div className="min-w-0"><p className="text-sm font-bold wrap-anywhere">{record.customer.name}</p><p className="text-xs wrap-anywhere text-slate-600 dark:text-zinc-400">{record.customer.email}</p></div>
+    </div>}
+    <div className="grid gap-4 rounded-2xl border border-slate-200 p-4 sm:grid-cols-2 dark:border-zinc-800">
       <AccountField draft={draft} update={update} record={record} />
       <ExamFields draft={draft} update={update} fixed={fixed} />
       <label className={labelClass}>Savings in PKR
@@ -92,18 +96,22 @@ function VoucherFields({ draft, update, record }) {
           value={draft.discountPkr} onChange={(event) => update('discountPkr', event.target.value)} />
       </label>
     </div>
-    {draft.status === 'pending' && <>
-      <InventoryField draft={draft} update={update} />
-      <CodeField draft={draft} update={update} />
-    </>}
-    <ExpiryField draft={draft} update={update} />
-    {record && <label className={labelClass}>Status
-      <select className={`${fieldClass} capitalize`} value={draft.status} onChange={(event) => update('status', event.target.value)}>
-        <option value={record.status}>{record.status}</option>
-        {record.status === 'pending' && <option value="cancelled">Cancelled</option>}
-        {record.status === 'issued' && <option value="used">Used</option>}
-      </select>
-    </label>}
+    <div className="space-y-4 rounded-2xl border border-slate-200 p-4 dark:border-zinc-800">
+      {draft.status === 'pending' && <>
+        <InventoryField draft={draft} update={update} />
+        <CodeField draft={draft} update={update} />
+      </>}
+      <div className="grid gap-4 sm:grid-cols-2">
+        <ExpiryField draft={draft} update={update} />
+        {record && <label className={labelClass}>Status
+          <select className={fieldClass} value={draft.status} onChange={(event) => update('status', event.target.value)}>
+            <option value={record.status}>{voucherStatusLabel(record.status)}</option>
+            {record.status === 'pending' && <option value="cancelled">Cancelled</option>}
+            {record.status === 'issued' && <option value="used">Used</option>}
+          </select>
+        </label>}
+      </div>
+    </div>
     <label className={labelClass}>Staff note
       <textarea className={fieldClass} rows={3} maxLength={500} value={draft.staffNote} onChange={(event) => update('staffNote', event.target.value)} />
     </label>
@@ -151,11 +159,15 @@ export function PearsonStockEditor(props) {
 function GrantFields({ draft, update }) {
   return <>
     <AccountField draft={draft} update={update} />
-    <label className={labelClass}>Mock package
-      <select className={fieldClass} value={draft.planCode} onChange={(event) => update('planCode', event.target.value)}>
-        {Object.keys(MOCK_PACK_SIZES).map((code) => <option key={code} value={code}>{checkoutProductName(code)}</option>)}
-      </select>
-    </label>
+    <fieldset>
+      <legend className={labelClass}>Mock package</legend>
+      <div className="mt-2 grid grid-cols-3 gap-2">
+        {Object.keys(MOCK_PACK_SIZES).map((code) => <label key={code} className="relative min-w-0">
+          <input type="radio" name="mock-package" value={code} checked={draft.planCode === code} onChange={() => update('planCode', code)} className="peer sr-only" />
+          <span className="flex min-h-14 cursor-pointer items-center justify-center rounded-xl border border-slate-200 px-2 text-center text-xs font-bold text-slate-700 peer-checked:border-theme-primary peer-checked:bg-theme-accent-soft peer-checked:text-theme-secondary peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-theme-primary sm:text-sm dark:border-zinc-700 dark:text-zinc-200 dark:peer-checked:border-theme-dark-accent dark:peer-checked:bg-white/10 dark:peer-checked:text-theme-dark-accent">{checkoutProductName(code)}</span>
+        </label>)}
+      </div>
+    </fieldset>
     <label className={labelClass}>Reason for manual allocation
       <textarea className={fieldClass} rows={3} maxLength={500} required value={draft.staffNote} onChange={(event) => update('staffNote', event.target.value)} />
     </label>

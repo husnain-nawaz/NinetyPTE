@@ -3,6 +3,7 @@ import { Link, useNavigate, useParams } from 'react-router-dom';
 import {
   Bell,
   BookOpen,
+  ChevronDown,
   ClipboardList,
   FilePenLine,
   Gift,
@@ -62,8 +63,10 @@ export default function PortalProfilePage({ defaultSection = 'my-profile' }) {
   const navigate = useNavigate();
   const [logoutModalOpen, setLogoutModalOpen] = useState(false);
   const [showShareInfo, setShowShareInfo] = useState(false);
+  const [profileMenuOpen, setProfileMenuOpen] = useState(false);
 
   const activeSection = PROFILE_META[section] ? section : defaultSection;
+  const voucherView = activeSection === 'vouchers';
   const meta = PROFILE_META[activeSection] || PROFILE_META['my-profile'];
   const ActiveSectionComponent = SECTION_COMPONENTS[activeSection] || ProfileDetailsSection;
   const TitleIcon = meta.Icon;
@@ -75,17 +78,17 @@ export default function PortalProfilePage({ defaultSection = 'my-profile' }) {
   };
 
   return (
-    <div className="min-h-screen bg-[#f5f7fb] text-slate-800 flex flex-col font-sans">
+    <div data-voucher-profile={voucherView ? '' : undefined} className={`group flex min-h-screen flex-col bg-[#f5f7fb] font-sans text-slate-800 ${voucherView ? 'dark:bg-zinc-950 dark:text-zinc-100' : ''}`}>
       <PTEDashboardHeader />
 
       <main className="flex-1 w-full max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-8 py-6 space-y-6">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="relative flex items-center gap-3">
-            <span className="w-9 h-9 rounded-full bg-[#e5f0fa] text-[#0c4a7e] flex items-center justify-center shadow-2xs">
+            <span className={`flex size-9 items-center justify-center rounded-full bg-[#e5f0fa] text-[#0c4a7e] shadow-2xs ${voucherView ? 'dark:bg-sky-400/10 dark:text-sky-200' : ''}`}>
               <TitleIcon className="w-4 h-4" />
             </span>
             <div className="flex items-center gap-2">
-              <h1 className="text-lg sm:text-xl font-extrabold text-[#0c4a7e]">{meta.title}</h1>
+              <h1 className={`text-lg font-extrabold text-[#0c4a7e] sm:text-xl ${voucherView ? 'dark:text-zinc-100' : ''}`}>{meta.title}</h1>
               {meta.showInfo && (
                 <button
                   type="button"
@@ -105,6 +108,11 @@ export default function PortalProfilePage({ defaultSection = 'my-profile' }) {
             )}
           </div>
 
+          {voucherView && <button type="button" aria-expanded={profileMenuOpen} aria-controls="voucher-profile-menu" onClick={() => setProfileMenuOpen((open) => !open)}
+            className="inline-flex min-h-11 cursor-pointer items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 text-xs font-bold text-[#0b4a7b] focus-visible:outline-2 focus-visible:outline-cyan-600 lg:hidden dark:border-zinc-700 dark:bg-zinc-900 dark:text-sky-200">
+            Profile sections <ChevronDown aria-hidden="true" className={`size-4 ${profileMenuOpen ? 'rotate-180' : ''}`} />
+          </button>}
+
           {meta.showGuide && (
             <Link
               to="/v1/youtube-videos/1"
@@ -117,7 +125,7 @@ export default function PortalProfilePage({ defaultSection = 'my-profile' }) {
         </div>
 
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
-          <div className="lg:col-span-3">
+          <div id={voucherView ? 'voucher-profile-menu' : undefined} className={`lg:col-span-3 ${voucherView && !profileMenuOpen ? 'hidden lg:block' : ''}`}>
             <ProfileSidebar
               activeSection={activeSection}
               onOpenLogout={() => setLogoutModalOpen(true)}

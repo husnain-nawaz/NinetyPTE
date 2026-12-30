@@ -1,6 +1,7 @@
 import { useId, useLayoutEffect, useRef, useState } from 'react';
-import { X } from 'lucide-react';
+import { Ticket, X } from 'lucide-react';
 import AccountConfirmationDialog from '../AccountConfirmationDialog';
+import { recordDrawerClass, recordIconButton, recordPrimaryButton } from './recordDisplay';
 
 export default function CommerceRecordEditor({ record, onSave, onClose, title, saveLabel, initialDraft, prepareSave, Fields }) {
   const [draft, setDraft] = useState(() => initialDraft(record));
@@ -63,24 +64,25 @@ export default function CommerceRecordEditor({ record, onSave, onClose, title, s
         event.preventDefault();
         if (!saving && !confirmation) close();
       }}
-      className="fixed inset-0 m-auto max-h-[calc(100dvh-1.5rem)] w-[calc(100%-1.5rem)] max-w-xl overflow-hidden rounded-2xl border border-slate-200 bg-white p-0 text-slate-900 shadow-xl backdrop:bg-slate-950/60 dark:border-zinc-700 dark:bg-[#14171c] dark:text-zinc-100"
+      className={recordDrawerClass}
     >
-      <form onSubmit={submit} className="flex max-h-[calc(100dvh-1.5rem)] flex-col">
-        <header className="flex shrink-0 items-center justify-between gap-3 border-b border-slate-200 px-5 py-3.5 dark:border-zinc-700">
-          <h2 id={titleId} className="text-base font-extrabold">{title}</h2>
-          <button type="button" onClick={close} disabled={saving} aria-label="Close editor" className="grid size-8 cursor-pointer place-items-center rounded-lg hover:bg-slate-100 disabled:opacity-50 dark:hover:bg-zinc-800">
-            <X aria-hidden="true" className="size-4" />
+      <form onSubmit={submit} className="flex h-full min-h-0 flex-col">
+        <header className="flex shrink-0 items-center gap-3 border-b border-slate-200 px-4 py-4 sm:px-6 dark:border-zinc-800">
+          <span className="grid size-11 shrink-0 place-items-center rounded-2xl bg-theme-accent-soft text-theme-secondary dark:bg-white/10 dark:text-theme-dark-accent"><Ticket aria-hidden="true" className="size-5" /></span>
+          <h2 id={titleId} className="min-w-0 flex-1 text-lg font-extrabold tracking-tight sm:text-xl">{title}</h2>
+          <button type="button" onClick={close} disabled={saving} aria-label="Close editor" className={recordIconButton}>
+            <X aria-hidden="true" className="size-5" />
           </button>
         </header>
-        <div className="min-h-0 overflow-y-auto overscroll-contain p-5">
+        <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain p-4 sm:p-6">
           <fieldset disabled={saving} className="space-y-4">
             <Fields draft={draft} update={update} record={record} />
           </fieldset>
-          {error && <p role="alert" className="mt-3 text-sm font-medium text-rose-700 dark:text-rose-400">{error}</p>}
+          {error && <p role="alert" className="mt-4 rounded-xl bg-rose-50 p-3 text-sm font-semibold text-rose-800 dark:bg-rose-400/10 dark:text-rose-200">{error}</p>}
         </div>
-        <footer className="flex shrink-0 justify-end gap-2 border-t border-slate-200 px-5 py-3 dark:border-zinc-700">
-          <button type="button" onClick={close} disabled={saving} className="cursor-pointer rounded-lg border border-slate-200 px-4 py-2 text-sm font-bold hover:bg-slate-50 disabled:opacity-50 dark:border-zinc-700 dark:hover:bg-zinc-800">Cancel</button>
-          <button type="submit" disabled={saving} className="cursor-pointer rounded-lg bg-theme-primary px-4 py-2 text-sm font-bold text-theme-on-primary hover:bg-theme-primary-hover hover:text-theme-on-primary-hover disabled:opacity-50">
+        <footer className="flex shrink-0 justify-end gap-2 border-t border-slate-200 px-4 py-3 sm:px-6 dark:border-zinc-800">
+          <button type="button" onClick={close} disabled={saving} className="min-h-11 cursor-pointer rounded-xl border border-slate-200 px-4 py-2 text-sm font-bold hover:bg-slate-50 focus-visible:outline-2 focus-visible:outline-theme-primary disabled:opacity-50 dark:border-zinc-700 dark:hover:bg-zinc-800">Cancel</button>
+          <button type="submit" disabled={saving} className={recordPrimaryButton}>
             {saving ? 'Saving…' : saveLabel}
           </button>
         </footer>
