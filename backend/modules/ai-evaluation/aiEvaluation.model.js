@@ -14,7 +14,7 @@ import { visibleLearningData } from '../learning-data/learningDataPolicy.js';
 import { listBlockedLearningOwners } from '../learning-data/learningDataAccess.js';
 import { communityPageResult } from '../../shared/communityPages.js';
 import { readCommunityScorePage } from './communityScoreList.js';
-import { getOwnedVoiceAssetKey } from '../media/media.model.js';
+import { getVoiceAssetOwners } from '../media/media.model.js';
 import { User } from '../auth/user.entity.js';
 import { accountDisplayName } from '../auth/auth.model.js';
 import { readCommunityReplyPreviews } from '../practice/communityReplies.model.js';
@@ -213,15 +213,14 @@ function publicAnswerKey(key, review) {
   return undefined;
 }
 
-export async function buildCommunityScore(row, author, { track, skill, taskSlug, viewerId, rule }) {
+export function buildCommunityScore(row, author, { track, skill, taskSlug, viewerId, rule, voiceOwners }) {
   const stats = parseJsonColumn(row.breakdown, {}) || {};
   const [reviewKey, review] = communityReview(skill, taskSlug, stats);
   const own = Number(viewerId) === Number(row.userId);
   // Listing is per attempt. Response privacy always follows the author's current account setting.
   const responsePrivate = !own && author.audioPrivacy === true;
   const isSpeaking = skill === 'speaking';
-  const recordingVisible = own || (isSpeaking && !responsePrivate &&
-    await getOwnedVoiceAssetKey(row.recordingUrl, author.id, { forCommunity: true }));
+  const recordingVisible = own || (isSpeaking && !responsePrivate && voiceOwners?.get(row.recordingUrl) === author.id);
   const durationSeconds = stats.writing?.durationSeconds ?? stats.durationSeconds;
   const breakdown = own ? stats : {
     scoredSkills: rule.skills,
@@ -259,16 +258,24 @@ export async function listCommunityScores({ track, taskSlug, questionId, viewerI
   const result = communityPageResult(rows, page);
   if (!result.items.length) return result;
   const auth = await getDataSource('auth');
-  const authors = await auth.getRepository(User).find({ select: { id: true, name: true, role: true, audioPrivacy: true },
-    where: { id: In(result.items.map(row => Number(row.userId))), deletedAt: IsNull() } });
+  const [authors, rowsWithReplies] = await Promise.all([
+    auth.getRepository(User).find({ select: { id: true, name: true, role: true, audioPrivacy: true },
+      where: { id: In(result.items.map(row => Number(row.userId))), deletedAt: IsNull() } }),
+    page.evaluationId ? result.items : readCommunityReplyPreviews('score', result.items, blocked),
+  ]);
   const accounts = new Map(authors.map(account => [account.id, account]));
-  const items = await Promise.all(result.items.map(row => {
+  const recordings = skill === 'speaking' ? result.items.filter(row => {
     const author = accounts.get(Number(row.userId));
-    if (!author) return null;
-    return buildCommunityScore(row, author, { track, skill, taskSlug, viewerId, rule });
-  }));
-  const scores = items.filter(Boolean);
-  return { ...result, items: page.evaluationId ? scores : await readCommunityReplyPreviews('score', scores, blocked) };
+    return author && author.id !== Number(viewerId) && author.audioPrivacy !== true;
+  }).map(row => row.recordingUrl) : [];
+  const voiceOwners = await getVoiceAssetOwners(recordings, { forCommunity: true });
+  const items = rowsWithReplies.flatMap(row => {
+    const author = accounts.get(Number(row.userId));
+    if (!author) return [];
+    const score = buildCommunityScore(row, author, { track, skill, taskSlug, viewerId, rule, voiceOwners });
+    return page.evaluationId ? score : { ...score, replies: row.replies, hasMoreReplies: row.hasMoreReplies };
+  });
+  return { ...result, items };
 }
 
 export async function isCommunityRecordingShared(fileUrl, ownerId) {

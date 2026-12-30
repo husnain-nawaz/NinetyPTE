@@ -6,6 +6,20 @@ import { evaluateObjectiveAttempt } from './scorers/deterministicScorer.js';
 
 const author = { id: 7, name: 'Student' };
 
+test('batched recording lookups require a matching owner and the current privacy setting', () => {
+  const recordingUrl = '/api/media/voice/voice_7_0123456789abcdef0123';
+  const row = { id: 12, userId: author.id, recordingUrl, breakdown: '{}' };
+  const rule = getScoringRule('academic', 'speaking', 'read-aloud');
+  const view = (ownerId, audioPrivacy = false) => buildCommunityScore(row, { ...author, audioPrivacy }, {
+    track: 'academic', skill: 'speaking', taskSlug: 'read-aloud', viewerId: 8, rule,
+    voiceOwners: new Map(ownerId ? [[recordingUrl, ownerId]] : []),
+  });
+  assert.equal(view(author.id).recordingUrl, recordingUrl);
+  assert.equal(view(author.id, true).recordingUrl, undefined);
+  assert.equal(view(9).recordingUrl, undefined);
+  assert.equal(view(null).recordingUrl, undefined);
+});
+
 function viewAttempt(track, skill, taskSlug, attempt, audioPrivacy, viewerId = 8) {
   const row = { id: 12, userId: author.id, ...attempt, breakdown: JSON.stringify(attempt.breakdown) };
   return buildCommunityScore(row, { ...author, audioPrivacy }, {

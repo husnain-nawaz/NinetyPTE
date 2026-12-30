@@ -19,30 +19,43 @@ function replyQuery(source, type, topicId, blocked) {
   return query;
 }
 
-async function replyRows(source, type, topicId, blocked, offset, limit) {
-  const rows = await replyQuery(source, type, topicId, blocked)
+function replyRows(source, type, topicId, blocked, offset, limit) {
+  return replyQuery(source, type, topicId, blocked)
     .leftJoin('community_replies', 'target', `target.id = r.reply_to_id AND ${visibleLearningData('community_replies', 'target')}`)
     .select(['r.id AS id', 'r.user_id AS userId', 'r.user_name AS userName', 'r.answer_text AS answerText',
       'r.created_at AS createdAt', 'target.user_name AS replyToName', 'target.user_id AS targetOwner'])
-    .orderBy('r.id', 'ASC').offset(offset).limit(limit).getRawMany();
-  return rows.map(({ targetOwner, replyToName, ...row }) => ({ ...row, replyToName: blocked.includes(Number(targetOwner)) ? null : replyToName }));
+    .orderBy('r.id', 'ASC').offset(offset).limit(limit);
+}
+
+function publicReply({ targetOwner, replyToName, ...row }, blocked) {
+  return { ...row, replyToName: blocked.includes(Number(targetOwner)) ? null : replyToName };
 }
 
 export async function readCommunityReplyPreviews(type, items, blocked) {
   if (!items.length) return items;
   await ensureCommunityReplies();
   const source = await getDataSource('practice');
-  return Promise.all(items.map(async (item) => {
-    const replies = await replyRows(source, type, item.id, blocked, 0, previewSize + 1);
+  // Each indexed branch stops at three replies, even for very long threads.
+  // Send all branches in one round trip, with bindings from the query builder.
+  const queries = items.map(item => replyRows(source, type, item.id, blocked, 0, previewSize + 1)
+    .addSelect('r.topic_id AS topicId').getQueryAndParameters());
+  const sql = queries.map(([query]) => `(${query})`).join(' UNION ALL ');
+  const rows = await source.query(`SELECT * FROM (${sql}) previews ORDER BY id`, queries.flatMap(([, params]) => params));
+  const byTopic = new Map(items.map(item => [String(item.id), []]));
+  for (const { topicId, ...row } of rows) {
+    byTopic.get(String(topicId)).push(publicReply(row, blocked));
+  }
+  return items.map(item => {
+    const replies = byTopic.get(String(item.id));
     return { ...item, replies: replies.slice(0, previewSize), hasMoreReplies: replies.length > previewSize };
-  }));
+  });
 }
 
 export async function listCommunityReplies(type, topicId, blocked, { offset }) {
   await ensureCommunityReplies();
   const source = await getDataSource('practice');
-  const rows = await replyRows(source, type, topicId, blocked, offset, Math.min(COMMUNITY_PAGE_SIZE + 1, COMMUNITY_DISPLAY_LIMIT - offset));
-  return communityPageResult(rows, { offset });
+  const rows = await replyRows(source, type, topicId, blocked, offset, Math.min(COMMUNITY_PAGE_SIZE + 1, COMMUNITY_DISPLAY_LIMIT - offset)).getRawMany();
+  return communityPageResult(rows.map(row => publicReply(row, blocked)), { offset });
 }
 
 export async function createCommunityReply(user, type, topicId, blocked, { text, replyToId }) {

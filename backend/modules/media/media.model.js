@@ -371,13 +371,32 @@ export async function listUserMediaAssets(userId) {
   return query.getRawMany();
 }
 
-export async function getOwnedVoiceAssetKey(recordingUrl, userId, { forCommunity = false } = {}) {
-  const key = typeof recordingUrl === 'string' && /^\/api\/media\/voice\/(voice_\d+_[a-f\d]{20})$/i.exec(recordingUrl);
-  if (!key) return null;
-  const asset = await getMediaAssetByKey(key[1]);
-  if (asset?.purpose !== 'user_recording' || Number(asset.ownerUserId) !== userId || asset.purgeStartedAt || asset.trashedAt) return null;
-  if (forCommunity && (!Number(asset.learningVisible) || isMockRecordingPath(asset.storagePath, key[1]))) return null;
-  return key[1];
+function voiceAssetKey(url) {
+  return typeof url === 'string' && /^\/api\/media\/voice\/(voice_\d+_[a-f\d]{20})$/i.exec(url)?.[1];
+}
+
+export async function getVoiceAssetOwners(recordingUrls, { forCommunity = false } = {}) {
+  const keys = [...new Set(recordingUrls.map(voiceAssetKey).filter(Boolean))];
+  if (!keys.length) return new Map();
+  await ensureMediaTables();
+  const source = await getDataSource('media');
+  const query = source.getRepository('media_assets').createQueryBuilder()
+    .select(['asset_key AS assetKey', 'owner_user_id AS ownerId', 'storage_path AS storagePath'])
+    .where('asset_key IN (:...keys)', { keys })
+    .andWhere("purpose = 'user_recording' AND purge_started_at IS NULL AND trashed_at IS NULL");
+  if (forCommunity) query.andWhere(visibleLearningData('media_assets'));
+  const rows = await query.getRawMany();
+  const owners = new Map();
+  for (const { assetKey, storagePath, ownerId } of rows) {
+    if (forCommunity && isMockRecordingPath(storagePath, assetKey)) continue;
+    owners.set('/api/media/voice/' + assetKey, Number(ownerId));
+  }
+  return owners;
+}
+
+export async function getOwnedVoiceAssetKey(recordingUrl, userId, options) {
+  const owners = await getVoiceAssetOwners([recordingUrl], options);
+  return owners.get(recordingUrl) === userId ? voiceAssetKey(recordingUrl) : null;
 }
 
 export async function getMediaAssetByKey(assetKey) {

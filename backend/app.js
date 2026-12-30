@@ -13,7 +13,7 @@ import { renderPageHeadHtml, renderSitemapXml } from './modules/cms/pageHeadHtml
 import { getSeoRedirectMap } from './modules/cms/seoRedirects.model.js';
 import { serveSiteFavicon } from './modules/ui-control/siteFavicon.js';
 import { getSiteSearchIndexingBlocked } from './modules/ui-control/siteSearchVisibility.js';
-import { findUiControlByKey } from './modules/ui-control/uiControl.model.js';
+import { readSiteTheme } from './modules/ui-control/uiControl.model.js';
 import { asyncHandler } from './shared/apiResponse.js';
 import { APEX_PANEL_PATH, isApexPanelPath } from './shared/apexPanel.js';
 import { getBlogPageSeo, getLegacyBlogPost } from './shared/blogPages.js';
@@ -201,7 +201,7 @@ app.get('*', asyncHandler(async (req, res, next) => {
   if (resolved) {
     res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, private');
     const indexFile = path.join(resolved.dir, 'index.html');
-    const siteTheme = loadPageData(findUiControlByKey('site_theme').then((control) => control?.config));
+    const siteTheme = loadPageData(readSiteTheme().then((control) => control?.config));
     if (!origin) {
       const path = apexPanel ? APEX_PANEL_PATH : '';
       const [html, blockSearchIndexing, theme] = await Promise.all([

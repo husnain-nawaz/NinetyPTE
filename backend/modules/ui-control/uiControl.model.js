@@ -98,6 +98,7 @@ export async function ensureUiControlsTable() {
       }),
     });
   });
+  cachedTheme = undefined;
 }
 
 function normalizeControlRow(row) {
@@ -127,9 +128,20 @@ export async function listUiControls() {
   return rows.map(normalizeControlRow);
 }
 
-/**
- * Retrieves a single UI control entry by its unique key.
- */
+// The public theme is embedded in every HTML response. Share concurrent reads
+// and briefly reuse the result between requests, including theme polling.
+let cachedTheme;
+
+export function readSiteTheme() {
+  if (cachedTheme?.until > Date.now()) return cachedTheme.request;
+  const request = findUiControlByKey('site_theme').catch(error => {
+    if (cachedTheme?.request === request) cachedTheme = undefined;
+    throw error;
+  });
+  cachedTheme = { request, until: Date.now() + 10_000 };
+  return request;
+}
+
 export async function findUiControlByKey(controlKey) {
   const source = await getDataSource('admin');
   const rows = await source.getRepository('ui_controls').createQueryBuilder()
@@ -179,6 +191,7 @@ export async function upsertUiControl(control) {
   await writeUiControl(source, control)
     .orUpdate(['feature_group', 'label', 'is_enabled', 'config_json'])
     .updateEntity(false).execute();
+  if (control.controlKey === 'site_theme') cachedTheme = undefined;
   return findUiControlByKey(control.controlKey);
 }
 
@@ -224,7 +237,7 @@ async function updateRecyclableControl(controlKey, update) {
   await findUiControlByKey(controlKey);
   const source = await getDataSource('admin');
 
-  return source.transaction(async (manager) => {
+  const result = await source.transaction(async (manager) => {
     const controls = manager.getRepository('ui_controls');
     const row = await controls.findOne({ where: { control_key: controlKey }, lock: { mode: 'pessimistic_write' } });
     const bin = readUiRecycleBin(row);
@@ -236,6 +249,8 @@ async function updateRecyclableControl(controlKey, update) {
       isEnabled: saved.is_enabled, config: next, updatedAt: saved.updated_at,
     });
   });
+  if (controlKey === 'site_theme') cachedTheme = undefined;
+  return result;
 }
 
 export async function saveRecyclableUiControl({ controlKey, config, eventSchedules, expectedRevision, featureGroup, label, isEnabled, linkedDiscounts = [] }) {

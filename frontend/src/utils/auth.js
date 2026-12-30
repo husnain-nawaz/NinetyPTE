@@ -308,6 +308,8 @@ export async function saveCommunityResponsePrivacy(audioPrivacy, { initializeOnl
 }
 
 export function monitorAuthSession() {
+  let scheduledCheck;
+
   function check() {
     const session = getStoredUser();
     if (!session || activeSessionCheck || logoutPromise) return;
@@ -321,7 +323,13 @@ export function monitorAuthSession() {
   }
 
   function checkVisible() {
-    if (document.visibilityState === 'visible') check();
+    if (document.visibilityState !== 'visible' || scheduledCheck !== undefined) return;
+    // The portal also verifies the full session on focus and visibility changes.
+    // Let both listeners run before deciding whether a heartbeat is necessary.
+    scheduledCheck = window.setTimeout(() => {
+      scheduledCheck = undefined;
+      if (document.visibilityState === 'visible' && !syncSessionPromise) check();
+    }, 0);
   }
 
   window.addEventListener(SESSION_CHECK_EVENT, check);
@@ -330,6 +338,7 @@ export function monitorAuthSession() {
   document.addEventListener('visibilitychange', checkVisible);
   const timer = window.setInterval(checkVisible, 10_000);
   return () => {
+    window.clearTimeout(scheduledCheck);
     window.clearInterval(timer);
     window.removeEventListener(SESSION_CHECK_EVENT, check);
     window.removeEventListener('focus', checkVisible);

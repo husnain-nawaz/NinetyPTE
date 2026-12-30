@@ -15,6 +15,7 @@ import { readDiscountPromotions } from '../discounts/discountPromotions.model.js
 import { readActivePromotionDiscounts, readEligiblePromotionDiscounts } from '../discounts/promotionEligibility.model.js';
 import {
   findUiControlByKey,
+  readSiteTheme,
   listUiControls,
   listUiRecycleItems,
   purgeUiRecycleItem,
@@ -70,7 +71,7 @@ export const getUiControlByKey = asyncHandler(async (req, res) => {
     const { chatUrl, isEnabled } = await readSupportConnection();
     return sendSuccess(res, { controlKey: SITE_SUPPORT_CONTROL, isEnabled, config: { chatUrl: isEnabled ? chatUrl : '' } });
   }
-  const control = await findUiControlByKey(req.params.controlKey);
+  const control = await (req.params.controlKey === 'site_theme' ? readSiteTheme() : findUiControlByKey(req.params.controlKey));
   if (!control) {
     if (req.params.controlKey === SITE_FAVICON_CONTROL) {
       return sendSuccess(res, { controlKey: SITE_FAVICON_CONTROL, isEnabled: false, config: { image: '' } });

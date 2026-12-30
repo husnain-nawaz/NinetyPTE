@@ -67,32 +67,44 @@ const ContactPage = lazy(() => import('./pages/ContactPage'));
 const AuthPage = lazy(() => import('./pages/AuthPage'));
 const AccountRestrictedPage = lazy(() => import('./pages/AccountRestrictedPage'));
 const DisclaimerPage = lazy(() => import('./pages/DisclaimerPage'));
-const PTEDashboard = lazy(() => import('../../PTEDashboard/PTEDashboardRouter'));
-const PTEAnalyticsPage = lazy(() => import('../../PTEDashboard/PTEAnalyticsRouter'));
-const PTEQuestionWeightagePage = lazy(() => import('../../PTEDashboard/PTEAcademic/weightage/AcademicQuestionWeightagePage'));
-const PTEPracticeHistoryPage = lazy(() => import('../../PTEDashboard/PTEAcademic/history/AcademicPracticeHistoryPage'));
-const PTEStrategyVideosPage = lazy(() => import('../../PTEDashboard/PTEStrategyVideosRouter'));
-const PTEVocabBankPage = lazy(() => import('../../PTEDashboard/PTEVocabBankRouter'));
-const PTEStudyToolsPage = lazy(() => import('../../PTEDashboard/PTEStudyToolsRouter'));
-const PTECoreDashboardPage = lazy(() => import('../../PTEDashboard/PTECore/home/CoreDashboardPage'));
-const PTECoreAnalyticsPage = lazy(() => import('../../PTEDashboard/PTECore/analytics/CoreAnalyticsPage'));
-const PTECoreExamPatternPage = lazy(() => import('../../PTEDashboard/PTECore/exam-pattern/CoreExamPatternPage'));
-const PTECoreStrategyVideosPage = lazy(() => import('../../PTEDashboard/PTECore/videos/CoreStrategyVideosPage'));
-const PTECoreVocabBankPage = lazy(() => import('../../PTEDashboard/PTECore/vocab/CoreVocabBankPage'));
-const PTECoreStudyToolsPage = lazy(() => import('../../PTEDashboard/PTECore/study-tools/CoreStudyToolsPage'));
-const PTEPracticePage = lazy(() => import('../../PTEDashboard/PTEPracticeWorkspaceRouter'));
-const PTEQuestionSearchPage = lazy(() => import('../../PTEDashboard/shared/search/QuestionSearchPage'));
-const PortalProfilePage = lazy(() => import('../../PTEDashboard/shared/profile/PortalProfilePage'));
-const PortalBuySubscriptionPage = lazy(() => import('../../PTEDashboard/shared/subscription/PortalBuySubscriptionPage'));
-const PortalCompatibilityPage = lazy(() => import('../../PTEDashboard/shared/compatibility/PortalCompatibilityPage'));
-const PortalHelpDeskPage = lazy(() => import('../../PTEDashboard/shared/contact/PortalHelpDeskPage'));
-const PortalMockAiFeedbackPage = lazy(() => import('../../PTEDashboard/mock-tests/PortalMockAiFeedbackPage'));
-const PortalMockAnalyticsPage = lazy(() => import('../../PTEDashboard/mock-tests/analytics/PortalMockAnalyticsPage'));
-const PortalMockResultPage = lazy(() => import('../../PTEDashboard/mock-tests/view-score/PortalMockResultPage'));
-const PortalMockTestsPage = lazy(() => import('../../PTEDashboard/mock-tests/PortalMockTestsPage'));
-const PortalScoreFeedbackPage = lazy(() => import('../../PTEDashboard/shared/score-feedback/PortalScoreFeedbackPage'));
-const PortalScoreHistoryPage = lazy(() => import('../../PTEDashboard/mock-tests/score-history/PortalScoreHistoryPage'));
-const PortalSectionPracticeHistoryPage = lazy(() => import('../../PTEDashboard/shared/history/SectionPracticeHistoryPage'));
+
+// Fetch only the matched portal route's JavaScript while its session is checked.
+// Rendering and student data requests still wait for ProtectedRoute.
+function lazyPortalPage(load) {
+  let pending;
+  const preload = () => pending ??= load().catch(error => {
+    pending = undefined;
+    throw error;
+  });
+  return Object.assign(lazy(preload), { preload });
+}
+
+const PTEDashboard = lazyPortalPage(() => import('../../PTEDashboard/PTEDashboardRouter'));
+const PTEAnalyticsPage = lazyPortalPage(() => import('../../PTEDashboard/PTEAnalyticsRouter'));
+const PTEQuestionWeightagePage = lazyPortalPage(() => import('../../PTEDashboard/PTEAcademic/weightage/AcademicQuestionWeightagePage'));
+const PTEPracticeHistoryPage = lazyPortalPage(() => import('../../PTEDashboard/PTEAcademic/history/AcademicPracticeHistoryPage'));
+const PTEStrategyVideosPage = lazyPortalPage(() => import('../../PTEDashboard/PTEStrategyVideosRouter'));
+const PTEVocabBankPage = lazyPortalPage(() => import('../../PTEDashboard/PTEVocabBankRouter'));
+const PTEStudyToolsPage = lazyPortalPage(() => import('../../PTEDashboard/PTEStudyToolsRouter'));
+const PTECoreDashboardPage = lazyPortalPage(() => import('../../PTEDashboard/PTECore/home/CoreDashboardPage'));
+const PTECoreAnalyticsPage = lazyPortalPage(() => import('../../PTEDashboard/PTECore/analytics/CoreAnalyticsPage'));
+const PTECoreExamPatternPage = lazyPortalPage(() => import('../../PTEDashboard/PTECore/exam-pattern/CoreExamPatternPage'));
+const PTECoreStrategyVideosPage = lazyPortalPage(() => import('../../PTEDashboard/PTECore/videos/CoreStrategyVideosPage'));
+const PTECoreVocabBankPage = lazyPortalPage(() => import('../../PTEDashboard/PTECore/vocab/CoreVocabBankPage'));
+const PTECoreStudyToolsPage = lazyPortalPage(() => import('../../PTEDashboard/PTECore/study-tools/CoreStudyToolsPage'));
+const PTEPracticePage = lazyPortalPage(() => import('../../PTEDashboard/PTEPracticeWorkspaceRouter'));
+const PTEQuestionSearchPage = lazyPortalPage(() => import('../../PTEDashboard/shared/search/QuestionSearchPage'));
+const PortalProfilePage = lazyPortalPage(() => import('../../PTEDashboard/shared/profile/PortalProfilePage'));
+const PortalBuySubscriptionPage = lazyPortalPage(() => import('../../PTEDashboard/shared/subscription/PortalBuySubscriptionPage'));
+const PortalCompatibilityPage = lazyPortalPage(() => import('../../PTEDashboard/shared/compatibility/PortalCompatibilityPage'));
+const PortalHelpDeskPage = lazyPortalPage(() => import('../../PTEDashboard/shared/contact/PortalHelpDeskPage'));
+const PortalMockAiFeedbackPage = lazyPortalPage(() => import('../../PTEDashboard/mock-tests/PortalMockAiFeedbackPage'));
+const PortalMockAnalyticsPage = lazyPortalPage(() => import('../../PTEDashboard/mock-tests/analytics/PortalMockAnalyticsPage'));
+const PortalMockResultPage = lazyPortalPage(() => import('../../PTEDashboard/mock-tests/view-score/PortalMockResultPage'));
+const PortalMockTestsPage = lazyPortalPage(() => import('../../PTEDashboard/mock-tests/PortalMockTestsPage'));
+const PortalScoreFeedbackPage = lazyPortalPage(() => import('../../PTEDashboard/shared/score-feedback/PortalScoreFeedbackPage'));
+const PortalScoreHistoryPage = lazyPortalPage(() => import('../../PTEDashboard/mock-tests/score-history/PortalScoreHistoryPage'));
+const PortalSectionPracticeHistoryPage = lazyPortalPage(() => import('../../PTEDashboard/shared/history/SectionPracticeHistoryPage'));
 const ApexPanel = lazy(() => import('../../ApexPanel/ApexPanel'));
 
 function AppContent() {

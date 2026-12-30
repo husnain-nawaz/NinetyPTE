@@ -64,7 +64,7 @@ function ScoreFilters({ tierFilter, sort, onTier, onSort, showTiers = true }) {
               type="button"
               aria-pressed={active}
               onClick={() => onTier(tier)}
-              className={`rounded-full px-4 sm:px-5 py-1.5 text-sm sm:text-base font-semibold transition cursor-pointer ${
+              className={`rounded-full px-3 sm:px-5 py-1.5 text-sm sm:text-base font-semibold transition cursor-pointer ${
                 active
                   ? 'border border-theme-primary bg-theme-primary text-theme-on-primary'
                   : 'border border-slate-200 bg-transparent text-slate-600 hover:border-theme-primary'
@@ -116,10 +116,45 @@ function ScoreFilters({ tierFilter, sort, onTier, onSort, showTiers = true }) {
 
 const rowLayout = 'flex flex-wrap items-center gap-x-3 gap-y-2 md:grid md:grid-cols-[32%_auto_1fr]';
 const scoreCard = 'rounded-[10px] border border-theme-primary/40 bg-white px-3 py-2.5 dark:border-theme-dark-accent/35';
-const panel = 'rounded-xl bg-theme-accent-soft px-3 py-5 sm:px-5 sm:py-6 space-y-5 dark:bg-theme-primary/10';
+const panel = 'min-h-[max(24rem,var(--feed-room,0px))] lg:min-h-[max(20rem,var(--feed-room,0px))] rounded-xl bg-theme-accent-soft px-3 py-5 sm:px-5 sm:py-6 space-y-5 dark:bg-theme-primary/10';
 const moreButton = 'block mx-auto rounded-full bg-theme-primary text-theme-on-primary hover:bg-theme-primary-hover hover:text-theme-on-primary-hover px-9 py-2 text-base font-semibold cursor-pointer';
 const scorePillClass = 'flex items-center gap-2 rounded-full border border-theme-primary/45 py-0.5 pl-1 pr-3 font-semibold tabular-nums text-theme-secondary dark:border-theme-dark-accent/45 dark:text-theme-dark-accent';
 const scoreBadgeClass = 'grid size-8 place-items-center rounded-full bg-theme-primary text-theme-on-primary';
+
+// Near the footer the browser would clamp scrollTop when a long feed is replaced
+// by a shorter one. Reserve only the part needed to keep the controls in place.
+function reserveVisibleFeed(event) {
+  if (!event.target.closest('button') || event.target.closest('[data-page-scroll-lock]')) return;
+  const section = event.currentTarget;
+  const feed = section.querySelector('[data-practice-feed]');
+  const page = document.scrollingElement;
+  if (!feed || !page) return;
+  const belowViewport = Math.max(0, page.scrollHeight - page.clientHeight - page.scrollTop);
+  const room = Math.ceil(feed.getBoundingClientRect().height - belowViewport);
+  section.style.setProperty('--feed-room', `min(100svh, ${Math.max(0, room)}px)`);
+}
+
+function FeedPlaceholders({ label, forum = false }) {
+  return (
+    <div role="status" aria-label={label} className={forum ? 'space-y-2.5' : 'space-y-5'}>
+      {[0, 1].map(index => (
+        <div key={index} aria-hidden="true" className={`${scoreCard} ${index && !forum ? 'hidden md:block' : ''}`}>
+          <div className={forum ? 'flex min-h-16 items-start gap-3 pt-1' : rowLayout}>
+            <div className="flex min-w-0 items-center gap-3 max-md:w-full">
+              <span className={`loading-shimmer shrink-0 rounded-full ${forum ? 'size-8' : 'size-11'}`} />
+              <div className="min-w-0 space-y-2">
+                <span className="loading-shimmer h-3 w-32 max-w-full" />
+                <span className="loading-shimmer h-2.5 w-24 max-w-full" />
+              </div>
+            </div>
+            {!forum && <span className="loading-shimmer h-9 w-44 rounded-full" />}
+            <span className="loading-shimmer ml-auto h-4 w-12 rounded-full" />
+          </div>
+        </div>
+      ))}
+    </div>
+  );
+}
 
 function ScoreIdentity({ name, timestamp, avatar }) {
   return (
@@ -153,7 +188,7 @@ function ScoreButtons({ item, taskMeta, onOpen }) {
     (item.communityScoreCards?.length > 1 && (isHighlightIncorrectTask(skill, slug) || isWriteFromDictationTask(skill, slug))
       ? item.communityScoreCards : null);
   return (
-    <div className="flex shrink-0 flex-wrap items-center gap-2">
+    <div className="flex min-w-0 max-w-full flex-wrap items-center gap-2">
       {Array.isArray(multiCards) && multiCards.length ? (
         multiCards.map((sc) => (
           <span key={sc.label} className={`${scorePillClass} min-w-24`}>
@@ -506,7 +541,7 @@ export default function BottomCommunityTabs({
   const loadScores = useCallback(page => fetchCommunityScores({
     track, skill: taskMeta.skill, taskSlug: taskMeta.slug, questionId: questionCode, sort: communitySort, tier: communityTier,
   }, page), [track, taskMeta.skill, taskMeta.slug, questionCode, communitySort, communityTier]);
-  const forumFeed = usePagedQuestionFeed(activeTab === 'forum' && Boolean(questionCode), loadForum);
+  const forumFeed = usePagedQuestionFeed(activeTab === 'forum' && Boolean(questionCode), loadForum, { reuseMs: 10_000 });
   const scoreFeed = usePagedQuestionFeed(activeTab === 'community-score' && Boolean(questionCode), loadScores);
   const { rows: forumPosts, setRows: setForumPosts } = forumFeed;
   const { rows: communityRows, setRows: setCommunityRows } = scoreFeed;
@@ -641,7 +676,7 @@ export default function BottomCommunityTabs({
   };
 
   return (
-    <section ref={sectionRef} className="pt-2 space-y-4 relative">
+    <section ref={sectionRef} onClickCapture={reserveVisibleFeed} className="pt-2 space-y-4 relative">
       {/* Posted Successfully Toast */}
       {toastMessage && (
         <div className="fixed top-20 right-6 z-50 w-64 rounded-lg bg-white shadow-xl border border-slate-100 overflow-hidden">
@@ -656,7 +691,7 @@ export default function BottomCommunityTabs({
       )}
 
       {/* Tab Headers */}
-      <div className="flex items-center gap-5 sm:gap-16 px-2 sm:px-5 pb-4 text-base sm:text-xl font-semibold">
+      <div className="flex items-center max-sm:justify-between sm:gap-16 px-1 sm:px-5 pb-4 text-sm min-[400px]:text-base sm:text-xl font-semibold">
         {TABS.map((tab) => {
           const active = activeTab === tab.id;
           return (
@@ -664,8 +699,14 @@ export default function BottomCommunityTabs({
               key={tab.id}
               type="button"
               aria-pressed={active}
-              onClick={() => onChangeTab(tab.id)}
-              className={`relative pb-2 transition cursor-pointer ${
+              data-label={tab.label}
+              onClick={() => {
+                if (!active) {
+                  setOpenRecording(null);
+                  onChangeTab(tab.id);
+                }
+              }}
+              className={`relative pb-2 transition-colors cursor-pointer before:block before:h-0 before:invisible before:font-bold before:content-[attr(data-label)] ${
                 active
                   ? 'font-bold text-theme-secondary dark:text-theme-dark-accent after:absolute after:bottom-0 after:left-1/2 after:h-0.5 after:w-9 after:-translate-x-1/2 after:bg-theme-primary after:block'
                   : 'text-slate-800 hover:text-theme-secondary dark:hover:text-theme-dark-accent'
@@ -679,24 +720,22 @@ export default function BottomCommunityTabs({
 
       {/* MY SCORE TAB */}
       {activeTab === 'my-score' && (
-        <div className={panel}>
-          {isSubmitting ? (
-            <div className="py-5 flex flex-col items-center gap-2">
-              <CyanBarsLoader label="Scoring your response" />
-              <p className="text-xs text-slate-500">{sharesAnswerScores ? 'Checking your answers…' : 'Generating AI Score breakdown...'}</p>
+        <div data-practice-feed className={panel} aria-busy={myScoresLoading || isSubmitting}>
+          <ScoreFilters tierFilter={myTier} sort={mySort} onSort={setMySort} showTiers={!sharesAnswerScores}
+            onTier={tier => { setMyTier(tier); setShowAllMine(false); }} />
+          {isSubmitting && (
+            <div role="status" className="flex items-center justify-center gap-2 text-xs text-slate-500">
+              <span className="loading-shimmer h-2 w-10" />
+              {sharesAnswerScores ? 'Checking your answers…' : 'Generating AI Score breakdown...'}
             </div>
-          ) : myScores.length === 0 ? (
-            myScoresLoading ? (
-              <div role="status" className="mx-auto my-2 h-4 w-36 rounded-full bg-slate-200 dark:bg-zinc-700 motion-safe:animate-pulse">
-                <span className="sr-only">Loading your attempts</span>
-              </div>
-            ) : myScoresFailed ? (
-              <button type="button" onClick={onRetryMyScores} className="mx-auto block py-2 text-xs font-semibold text-cyan-700 underline dark:text-cyan-300">Retry loading your attempts</button>
-            ) : <p className="py-2 text-center text-xs text-slate-600">No Record Available</p>
-          ) : (
+          )}
+          {myScoresFailed && <button type="button" onClick={onRetryMyScores} className="mx-auto block py-2 text-xs font-semibold text-cyan-700 underline dark:text-cyan-300">Retry loading your attempts</button>}
+          {!myScores.length && (myScoresLoading || isSubmitting) && <FeedPlaceholders label="Loading your attempts" />}
+          {!myScores.length && !myScoresLoading && !isSubmitting && !myScoresFailed && (
+            <p className="py-8 text-center text-xs text-slate-600">No Record Available</p>
+          )}
+          {myScores.length > 0 && (
             <div className="space-y-5">
-              <ScoreFilters tierFilter={myTier} sort={mySort} onSort={setMySort} showTiers={!sharesAnswerScores}
-                onTier={tier => { setMyTier(tier); setShowAllMine(false); }} />
               {!visibleMine.length && <p className="text-center text-sm text-slate-500">No attempts in this score range.</p>}
               {visibleMine.map(item => (
                 <div key={item.id} className={scoreCard}>
@@ -792,7 +831,7 @@ export default function BottomCommunityTabs({
 
       {/* FORUM TAB */}
       {activeTab === 'forum' && (
-        <div className="rounded-2xl bg-theme-accent-soft p-5 space-y-3 dark:bg-theme-primary/10">
+        <div data-practice-feed className={panel} aria-busy={forumFeed.loading}>
           <div className="flex justify-center pb-1">
             <button
               type="button"
@@ -808,7 +847,7 @@ export default function BottomCommunityTabs({
           </div>
 
           <div className="space-y-2.5">
-            {forumFeed.loading && !forumPosts.length && <CyanBarsLoader label="Loading forum posts" />}
+            {forumFeed.loading && !forumPosts.length && <FeedPlaceholders forum label="Loading forum posts" />}
             {forumFeed.error && <p role="alert" className="text-sm text-rose-700 dark:text-rose-300">{forumFeed.error} <button type="button" className="underline" onClick={forumFeed.refresh}>Retry</button></p>}
             {!forumFeed.loading && !forumFeed.error && !forumPosts.length && <p className="py-3 text-center text-sm">No forum posts for this question yet.</p>}
             {forumPosts.map((post) => {
@@ -928,14 +967,12 @@ export default function BottomCommunityTabs({
 
       {/* COMMUNITY SCORE TAB */}
       {activeTab === 'community-score' && (
-        <div className={panel}>
+        <div data-practice-feed className={panel} aria-busy={scoreFeed.loading}>
           <ScoreFilters tierFilter={communityTier} sort={communitySort} showTiers={!sharesAnswerScores}
             onTier={setCommunityTier} onSort={setCommunitySort} />
 
           {scoreFeed.loading && !communityRows.length ? (
-            <div className="py-10 flex items-center justify-center">
-              <CyanBarsLoader label="Loading community scores" />
-            </div>
+            <FeedPlaceholders label="Loading community scores" />
           ) : (
             <div className="space-y-5">
               {scoreFeed.error ? <p role="alert" className="py-3 text-center text-sm text-rose-600">{scoreFeed.error} <button type="button" className="underline" onClick={scoreFeed.refresh}>Retry</button></p>

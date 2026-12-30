@@ -1,4 +1,4 @@
-import { Fragment } from 'react';
+import { Fragment, useEffect } from 'react';
 import { Navigate, useLocation } from 'react-router-dom';
 import { isPortalRestricted } from '../../backend/shared/accountAccess.js';
 import { useStoredAuthUser } from '../../frontend/src/hooks/useStoredAuthUser';
@@ -13,6 +13,11 @@ export default function ProtectedRoute({ children }) {
   const user = useStoredAuthUser();
 
   const checking = usePortalSession();
+  const preload = children?.type?.preload;
+  useEffect(() => {
+    if (checking && user && preload) preload().catch(() => {});
+  }, [checking, user, preload]);
+
   if (checking) return <CyanBarsLoader fullScreen label="Checking your session" />;
   if (!user) {
     return <Navigate to="/login" state={{ from: location }} replace />;
