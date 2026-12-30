@@ -16,7 +16,6 @@ import {
   User,
   X,
 } from 'lucide-react';
-import { getStoredUser } from '../../frontend/src/utils/auth';
 import { useStoredAuthUser } from '../../frontend/src/hooks/useStoredAuthUser';
 import { scoringSkillNames } from '../../backend/shared/scoring/index.js';
 import { isMcqTask } from '../../backend/modules/question-bank/mcqOptions.js';
@@ -26,6 +25,7 @@ import { isHighlightIncorrectTask } from '../../backend/modules/question-bank/hi
 import { isWriteFromDictationTask } from '../../backend/modules/question-bank/writeFromDictation.js';
 import { formatQuestionReference, getQuestionReference } from '../../backend/shared/questionReference.js';
 import CyanBarsLoader from '../shared/CyanBarsLoader';
+import useStudentLiveData from '../shared/analytics/useStudentLiveData';
 import AudioWaveformPlayer from '../shared/history/AudioWaveformPlayer';
 import { resolveQuestionScript } from '../shared/QuestionScriptPanel';
 import { deleteDiscussionReply, deleteQuestionForumPost, fetchCommunityScores, fetchDiscussionReplies, fetchQuestionForum,
@@ -228,10 +228,10 @@ export function buildModalPayload(taskMeta, activeQuestion, scoreItem) {
       duration: scoreItem.durationLabel || '00:00',
       durationSeconds: scoreItem.durationSeconds || 0,
       questionText,
-      ...(scoreItem.communityResponsePrivate && {
+      communityResponsePrivate: scoreItem.communityResponsePrivate,
+      ...(scoreItem.communityScoreCards && {
         scoreCards: scoreItem.communityScoreCards,
         timeTaken: scoreItem.mcqDurationSeconds == null ? null : timeTaken,
-        communityResponsePrivate: true,
       }),
       ...(isMcq && {
         choiceReview: {
@@ -258,7 +258,7 @@ export function buildModalPayload(taskMeta, activeQuestion, scoreItem) {
           max: blankReview.max ?? blankResponses.length,
         })),
         correctList: blankResponses.map(r => r.answer),
-        userList: blankResponses.map(r => ({
+        userList: blankReview.responses?.map(r => ({
           word: r.selected || 'Unanswered',
           correct: r.correct ?? (r.selected === r.answer),
         })),
@@ -339,6 +339,46 @@ export function buildModalPayload(taskMeta, activeQuestion, scoreItem) {
       ...answerKey,
     },
   };
+}
+
+function CommunityScoreDetails({ loadScores, evaluationId, taskMeta, activeQuestion, onClose, inlineAudio = false }) {
+  // The author may have changed privacy since this viewer loaded the list.
+  const loadAttempt = useCallback(async signal => {
+    const page = await loadScores({ signal, evaluationId });
+    return page.items.find(item => item.evaluationId === evaluationId);
+  }, [loadScores, evaluationId]);
+  const { data: attempt, pending, error, refresh } = useStudentLiveData(loadAttempt);
+  if (pending || error || !attempt) {
+    const status = pending ? <CyanBarsLoader label="Loading score" /> : error ? (
+      <p role="alert" className="text-sm text-rose-600">
+        Could not load this score. <button type="button" className="underline" onClick={refresh}>Retry</button>
+      </p>
+    ) : <p className="text-sm text-slate-500">This score is no longer listed.</p>;
+    return inlineAudio ? status : (
+      <ScoreAnalysisModal taskMeta={taskMeta} row={{ qid: formatQuestionReference(activeQuestion) }} onClose={onClose}>
+        {status}
+      </ScoreAnalysisModal>
+    );
+  }
+  if (inlineAudio) {
+    if (attempt.communityResponsePrivate) return <p className="text-sm text-slate-500">Response is private.</p>;
+    if (!attempt.audioUrl) return <p className="text-sm text-slate-500">Recording unavailable.</p>;
+    return (
+      <AudioWaveformPlayer
+        bufferRecording
+        taskCode={taskMeta.code}
+        audioUrl={attempt.audioUrl}
+        waveformBars={attempt.waveformBars}
+        durationSeconds={attempt.durationSeconds}
+        durationLabel={attempt.durationLabel}
+        isSilent={Boolean(attempt.isSilent)}
+        speechText={attempt.detectedTranscript || activeQuestion.contentSnippet || taskMeta.promptText || ''}
+        seedKey={attempt.id}
+      />
+    );
+  }
+  const { meta, row } = buildModalPayload(taskMeta, activeQuestion, attempt);
+  return <ScoreAnalysisModal key={String(attempt.communityResponsePrivate)} taskMeta={meta} row={row} onClose={onClose} />;
 }
 
 function NestedReplyList({ replies, likedIds, onToggleLike, onReply, onDeleteOwn }) {
@@ -423,7 +463,7 @@ export default function BottomCommunityTabs({
   onToggleLikeScore,
 }) {
   const isSpeaking = taskMeta.skill === 'speaking';
-  const responsePrivacy = useStoredAuthUser()?.audioPrivacy === true;
+  const student = useStoredAuthUser();
   const sharesAnswerScores = taskMeta.slug === REORDER_TASK || taskMeta.hasDragDropBlanks || isListeningTypedBlanks(taskMeta.skill, taskMeta.slug) || isHighlightIncorrectTask(taskMeta.skill, taskMeta.slug) || isWriteFromDictationTask(taskMeta.skill, taskMeta.slug);
   const [savingShare, setSavingShare] = useState(false);
   const [likedIds, setLikedIds] = useState([]);
@@ -439,9 +479,6 @@ export default function BottomCommunityTabs({
 
   const [shareModalRow, setShareModalRow] = useState(null);
   const canManageCommunityScore = shareModalRow?.evaluationId && shareModalRow.communityScoreState !== 'private';
-  const canShareResponse = canManageCommunityScore && !responsePrivacy && !isSpeaking && Boolean(shareModalRow.writing || shareModalRow.mcqReview ||
-    shareModalRow.dropdownReview || shareModalRow.reorderReview || shareModalRow.dragDropReview || shareModalRow.typedBlanksReview ||
-    shareModalRow.hiwReview || shareModalRow.dictationReview);
   const showAnswerLink = !isSpeaking && !sharesAnswerScores;
   const [linkCopied, setLinkCopied] = useState(false);
   const [deleteTargetId, setDeleteTargetId] = useState(null);
@@ -455,6 +492,7 @@ export default function BottomCommunityTabs({
   const [commentDraft, setCommentDraft] = useState('');
   const [viewAllTopic, setViewAllTopic] = useState(null);
   const [aiScorePreview, setAiScorePreview] = useState(null);
+  const [communityPreviewId, setCommunityPreviewId] = useState(null);
   const [toastMessage, setToastMessage] = useState('');
 
   const toastTimerRef = useRef(null);
@@ -471,16 +509,15 @@ export default function BottomCommunityTabs({
   const loadThread = useCallback(page => fetchDiscussionReplies(viewAllTopic, page), [viewAllTopic]);
   const threadFeed = usePagedQuestionFeed(Boolean(viewAllThread), loadThread);
 
-  async function changeSharing(item, shared, scoreOnly = false) {
+  async function changeSharing(item, shared) {
     setSavingShare(true);
     try {
-      const visibility = await setCommunityScoreShared(item.evaluationId, shared, scoreOnly);
+      const visibility = await setCommunityScoreShared(item.evaluationId, shared);
       onSharingChange(item.id, visibility);
       if (!shared) setCommunityRows((prev) => prev.filter((row) => row.id !== item.id));
       if (activeTab === 'community-score') scoreFeed.refresh();
       setShareModalRow(null);
-      const label = shared && !scoreOnly ? 'Answer details' : 'Score';
-      triggerToast(shared ? `${label} shared with Community Score.` : `${label} removed from Community Score.`);
+      triggerToast(shared ? 'Score listed in Community Score.' : 'Score removed from Community Score.');
       return true;
     } catch (error) {
       triggerToast(toFriendlyUserError(error, 'Unable to update sharing settings right now.'));
@@ -500,7 +537,6 @@ export default function BottomCommunityTabs({
     setLikedIds((prev) => (prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]));
   };
 
-  const student = getStoredUser();
   const filteredMine = myScores.filter(item => myTier === 'All Scores' || scoreTier(item.score) === myTier);
   if (mySort === 'highest') filteredMine.sort((a, b) => b.score - a.score);
   const visibleMine = showAllMine ? filteredMine : filteredMine.slice(0, 5);
@@ -685,7 +721,7 @@ export default function BottomCommunityTabs({
                       {(!sharesAnswerScores || (item.evaluationId && item.communityScoreState !== 'private')) && <button
                         type="button"
                         onClick={() => setShareModalRow(item)}
-                        aria-label={isSpeaking ? 'Manage Community Score' : sharesAnswerScores ? 'Share score with community' : 'Share answer link'}
+                        aria-label={showAnswerLink ? 'Share answer link and manage Community Score' : 'Manage Community Score'}
                       className="p-1 hover:text-[#1db3a8] cursor-pointer"
                     >
                       <Share2 className="w-4 h-4" />
@@ -912,7 +948,7 @@ export default function BottomCommunityTabs({
                     <div className={rowLayout}>
                       <ScoreIdentity name={item.author} timestamp={item.timestamp} avatar={item.avatarUrl} />
                       <ScoreButtons item={item} taskMeta={taskMeta}
-                        onOpen={() => setAiScorePreview(buildModalPayload(taskMeta, activeQuestion, item))} />
+                        onOpen={() => setCommunityPreviewId(item.evaluationId)} />
                       <div className="flex items-center gap-2 text-slate-400 text-xs ml-auto">
                         {isSpeaking && !item.communityResponsePrivate && item.audioUrl && <button type="button" aria-label="Listen to recording"
                           aria-expanded={openRecording === item.id} className="p-1 hover:text-[#1db3a8] cursor-pointer"
@@ -943,17 +979,8 @@ export default function BottomCommunityTabs({
 
                     {isSpeaking && !item.communityResponsePrivate && item.audioUrl && openRecording === item.id && (
                       <div className="mt-3">
-                        <AudioWaveformPlayer
-                          bufferRecording
-                          taskCode={taskMeta.code}
-                          audioUrl={item.audioUrl}
-                          waveformBars={item.waveformBars}
-                          durationSeconds={item.durationSeconds}
-                          durationLabel={item.durationLabel}
-                          isSilent={Boolean(item.isSilent)}
-                          speechText={item.detectedTranscript || activeQuestion.contentSnippet || taskMeta.promptText || ''}
-                          seedKey={item.id}
-                        />
+                        <CommunityScoreDetails inlineAudio loadScores={loadScores} evaluationId={item.evaluationId}
+                          taskMeta={taskMeta} activeQuestion={activeQuestion} />
                       </div>
                     )}
 
@@ -1163,25 +1190,17 @@ export default function BottomCommunityTabs({
                 : 'You can review your full response and feedback in My Score.'}
             </p>
             {canManageCommunityScore && <p className="text-xs sm:text-sm text-slate-600 max-w-sm mx-auto">
-              {responsePrivacy
-                ? 'Community Response Privacy is on. Your responses and feedback are private across all practice modules.'
-                : isSpeaking
-                  ? 'Your speaking response and feedback are visible on listed attempts. You can hide them with Community Response Privacy in Profile Settings.'
-                  : 'You can share your answer details with Community Score. Community Response Privacy in Profile Settings lets you hide shared answers across all practice modules.'}
+              {student?.audioPrivacy
+                ? 'Community Response Privacy is on. Only you can see your responses and feedback.'
+                : 'Community Response Privacy is off. Everyone in Community Score can see your responses and feedback on all listed attempts.'}
+              {' '}You can change this in Profile Settings.
             </p>}
             {showAnswerLink && <p className="text-xs text-slate-600 break-all px-2">
               {`https://ninetypte.com/v1/shared-user-score/${taskMeta.skill}/1/${shareModalRow.shareToken}`}
             </p>}
-            {canShareResponse && !shareModalRow.communityShared && (
-              <button type="button" disabled={savingShare}
-                onClick={() => changeSharing(shareModalRow, true)}
-                className="rounded-full bg-[#168985] px-4 py-2 text-sm font-semibold text-white disabled:opacity-50">
-                Share answer details with Community
-              </button>
-            )}
             {canManageCommunityScore && (
               <button type="button" disabled={savingShare}
-                onClick={() => changeSharing(shareModalRow, shareModalRow.communityScoreState === 'hidden', true)}
+                onClick={() => changeSharing(shareModalRow, shareModalRow.communityScoreState === 'hidden')}
                 className="mx-auto block rounded-full border border-[#7ce0d9] px-4 py-2 text-sm font-semibold text-[#168985] disabled:opacity-50">
                 {shareModalRow.communityScoreState === 'hidden' ? 'Show score in Community' : 'Remove from Community Score'}
               </button>
@@ -1231,7 +1250,7 @@ export default function BottomCommunityTabs({
                 disabled={savingShare}
                 onClick={async () => {
                   const item = myScores.find(row => row.id === deleteTargetId);
-                  if ((item?.communityShared || item?.communityScoreState === 'listed') && !await changeSharing(item, false)) return;
+                  if (item?.communityScoreState === 'listed' && !await changeSharing(item, false)) return;
                   onDeleteMyScore(deleteTargetId);
                   setDeleteTargetId(null);
                   notify.deleted('Deleted practice attempt from My Score.');
@@ -1304,6 +1323,10 @@ export default function BottomCommunityTabs({
       )}
 
       {/* Detailed AI Score Modal */}
+      {communityPreviewId && (
+        <CommunityScoreDetails loadScores={loadScores} evaluationId={communityPreviewId}
+          taskMeta={taskMeta} activeQuestion={activeQuestion} onClose={() => setCommunityPreviewId(null)} />
+      )}
       {aiScorePreview && (
         <ScoreAnalysisModal
           taskMeta={aiScorePreview.meta}

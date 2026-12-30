@@ -780,7 +780,9 @@ export default function ScoreAnalysisModal({ taskMeta, row, onClose, children })
                     User&apos;s Response
                   </div>
                   <div className="p-5 flex items-center justify-center min-h-[110px]">
-                    {row.communityResponsePrivate ? <p className="text-sm text-slate-500">Response is private.</p> : row.userOrder ? (
+                    {row.communityResponsePrivate || (!row.userOrder && !row.userList) ? (
+                      <p className="text-sm text-slate-500">{row.communityResponsePrivate ? 'Response is private.' : 'Response unavailable for this attempt.'}</p>
+                    ) : row.userOrder ? (
                       <ol aria-label="Submitted paragraph order" className="flex w-full justify-center gap-1.5 py-2 sm:gap-2.5">
                         {row.userOrder.map((letter, idx) => {
                           const pair = row.pairStatuses?.[idx - 1];
@@ -883,7 +885,9 @@ export default function ScoreAnalysisModal({ taskMeta, row, onClose, children })
                 </div>
 
                 <div className="p-4 space-y-3 text-xs sm:text-[13px]">
-                  {row.communityResponsePrivate ? <p className="text-slate-500">Response is private.</p> : dictationTab === 'your' ? (
+                  {row.communityResponsePrivate || !(dictationTab === 'your' ? row.userResponseText : row.analyzedTokens?.length) ? (
+                    <p className="text-slate-500">{row.communityResponsePrivate ? 'Response is private.' : 'Response unavailable for this attempt.'}</p>
+                  ) : dictationTab === 'your' ? (
                     <p className="text-slate-700">{row.userResponseText}</p>
                   ) : (
                     <>
@@ -914,7 +918,9 @@ export default function ScoreAnalysisModal({ taskMeta, row, onClose, children })
               </div>
 
               <CollapsibleTealSection title="Suggestions" defaultOpen>
-                <p className="whitespace-pre-line font-semibold text-slate-700">{row.communityResponsePrivate ? 'Feedback is private.' : row.suggestions}</p>
+                <p className="whitespace-pre-line font-semibold text-slate-700">
+                  {row.communityResponsePrivate ? 'Feedback is private.' : row.suggestions || row.aiFeedbackComment || 'Feedback unavailable for this attempt.'}
+                </p>
               </CollapsibleTealSection>
             </>
           )}

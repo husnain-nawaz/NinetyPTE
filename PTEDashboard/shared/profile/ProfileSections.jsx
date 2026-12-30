@@ -426,7 +426,7 @@ export function ProfileSettingsSection() {
       <TogglePreferenceRow
         Icon={Shield}
         label="Community Response Privacy"
-        description="Turn on to hide your responses and feedback across all practice modules in Community Score, including recordings, text, blanks, and selected options. Listed scores stay visible."
+        description="When off, everyone in Community Score can see your answers and feedback and listen to your recordings. Turn on to hide them across all modules for past and future attempts. Your scores stay visible."
         enabled={responsePrivacy}
         disabled={!user?.id || savingResponsePrivacy}
         onToggle={toggleResponsePrivacy}

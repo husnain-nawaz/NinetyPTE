@@ -842,10 +842,10 @@ function PracticeArena({ skill, taskSlug, isCoreMode = false }) {
           sectionRef={communityTabsRef}
           key={taskMeta.skill === 'speaking' || isReorder || isDragDrop ? `${taskKey}:${activeQuestion.id}` : taskKey}
           track={isCoreMode ? 'core' : 'academic'}
-          onSharingChange={(id, { shared, visible }) => setMyScoresByQuestion(prev => ({
+          onSharingChange={(id, { visible }) => setMyScoresByQuestion(prev => ({
             ...prev,
             [activeQuestion.id]: (prev[activeQuestion.id] || []).map(item =>
-              item.id === id ? { ...item, communityShared: shared, communityScoreState: visible ? 'listed' : 'hidden' } : item
+              item.id === id ? { ...item, communityScoreState: visible ? 'listed' : 'hidden' } : item
             ),
           }))}
           activeTab={activeBottomTab}

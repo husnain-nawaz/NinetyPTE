@@ -55,6 +55,10 @@ export const getUserEvaluations = asyncHandler(async (req, res) => {
 export const getCommunityScores = asyncHandler(async (req, res) => {
   const { track, taskSlug, questionId, skill, sort = 'latest', tier = 'All Scores' } = req.query;
   const page = communityPageInput(req.query);
+  const evaluationId = req.query.evaluationId === undefined ? undefined : Number(req.query.evaluationId);
+  if (evaluationId !== undefined && (!Number.isSafeInteger(evaluationId) || evaluationId < 1)) {
+    return sendError(res, 'Choose a valid practice attempt.', 400);
+  }
   if (!page || !['latest', 'highest'].includes(sort) || !Object.hasOwn(COMMUNITY_TIERS, tier) ||
       !['academic', 'core'].includes(track) || typeof taskSlug !== 'string' || !/^[a-z0-9-]{1,80}$/.test(taskSlug) ||
       typeof questionId !== 'string' || !questionId.trim() || questionId.length > 80) {
@@ -62,17 +66,17 @@ export const getCommunityScores = asyncHandler(async (req, res) => {
   }
   await ensureAiEvaluationTables();
   res.setHeader('Cache-Control', 'private, no-store');
-  return sendSuccess(res, await listCommunityScores({ track, taskSlug, questionId, viewerId: req.user.id, skill, sort, tier, ...page }));
+  return sendSuccess(res, await listCommunityScores({ track, taskSlug, questionId, viewerId: req.user.id, skill, sort, tier, evaluationId, ...page }));
 });
 
 export const updateCommunityScoreSharing = asyncHandler(async (req, res) => {
-  const { shared, scoreOnly = false } = req.body || {};
+  const { shared } = req.body || {};
   const id = Number(req.params.id);
-  if (typeof shared !== 'boolean' || typeof scoreOnly !== 'boolean' || !Number.isSafeInteger(id) || id < 1) {
+  if (typeof shared !== 'boolean' || !Number.isSafeInteger(id) || id < 1) {
     return sendError(res, 'Invalid attempt or sharing setting.', 400);
   }
   await ensureAiEvaluationTables();
-  const visibility = await saveLearningChange(req.user.id, req.learningStartedAt, () => setCommunityScoreShared(req.user, id, shared, { scoreOnly }));
+  const visibility = await saveLearningChange(req.user.id, req.learningStartedAt, () => setCommunityScoreShared(req.user, id, shared));
   if (!visibility) {
     return sendError(res, 'This attempt is unavailable for community sharing.', 404);
   }

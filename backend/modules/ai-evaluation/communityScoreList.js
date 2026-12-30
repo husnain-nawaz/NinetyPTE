@@ -5,7 +5,7 @@ export const COMMUNITY_TIERS = {
   'All Scores': [0, 100], Superior: [79, 100], Proficient: [65, 79], Competent: [50, 65], Vocational: [0, 50],
 };
 
-export async function readCommunityScorePage(source, { track, skill, taskSlug, questionId, sort, tier, offset, blocked = [] }) {
+export async function readCommunityScorePage(source, { track, skill, taskSlug, questionId, sort, tier, offset, evaluationId, blocked = [] }) {
   const highest = sort === 'highest';
   const rank = (alias = '') => `${highest ? `${alias}overall_score DESC, ` : ''}${alias}created_at DESC, ${alias}id DESC`;
   const [min, max] = COMMUNITY_TIERS[tier];
@@ -21,15 +21,17 @@ export async function readCommunityScorePage(source, { track, skill, taskSlug, q
   ), shortlist AS (
     SELECT id, overall_score, created_at FROM recent_attempts ORDER BY ${rank()} LIMIT ${COMMUNITY_DISPLAY_LIMIT}
   ), page_scores AS (
-    SELECT id, overall_score, created_at FROM shortlist WHERE overall_score >= ? AND overall_score < ? ORDER BY ${rank()} LIMIT ? OFFSET ?
+    SELECT id, overall_score, created_at FROM shortlist WHERE overall_score >= ? AND overall_score < ?
+      ${evaluationId ? 'AND id = ?' : ''} ORDER BY ${rank()} LIMIT ? OFFSET ?
   )
-    SELECT e.id, e.user_id AS userId, c.evaluation_id IS NOT NULL AS responseShared,
+    SELECT e.id, e.user_id AS userId,
       e.overall_score AS overallScore, e.content_score AS contentScore,
       e.pronunciation_score AS pronunciationScore, e.fluency_score AS fluencyScore,
       e.grammar_score AS grammarScore, e.spelling_score AS spellingScore, e.vocabulary_score AS vocabularyScore,
       e.recording_url AS recordingUrl, e.feedback_summary AS feedbackSummary,
       e.breakdown_json AS breakdown, e.created_at AS createdAt
-    FROM page_scores p JOIN ai_evaluations e ON e.id = p.id LEFT JOIN community_recordings c ON c.evaluation_id = p.id
+    FROM page_scores p JOIN ai_evaluations e ON e.id = p.id
     ORDER BY ${rank('p.')}`,
-  [track, skill, taskSlug, questionId, ...blocked, min, max, Math.min(COMMUNITY_PAGE_SIZE + 1, COMMUNITY_DISPLAY_LIMIT - offset), offset]);
+  [track, skill, taskSlug, questionId, ...blocked, min, max, ...(evaluationId ? [evaluationId] : []),
+    Math.min(COMMUNITY_PAGE_SIZE + 1, COMMUNITY_DISPLAY_LIMIT - offset), offset]);
 }

@@ -140,7 +140,6 @@ export function mapStoredEvaluations(rawRows = []) {
       evaluationId: ev.id,
       track: ev.track,
       taskSlug: ev.taskSlug,
-      communityShared: Number(ev.communityShared) === 1,
       communityScoreState: ev.communityScoreState,
       communityResponsePrivate: ev.communityResponsePrivate,
       communityScoreCards: ev.communityScoreCards,
@@ -189,8 +188,9 @@ export function scoreTier(score) {
   return score >= 79 ? 'Superior' : score >= 65 ? 'Proficient' : score >= 50 ? 'Competent' : 'Vocational';
 }
 
-export async function fetchCommunityScores({ track, skill, taskSlug, questionId, sort, tier }, { signal, offset }) {
+export async function fetchCommunityScores({ track, skill, taskSlug, questionId, sort, tier }, { signal, offset = 0, evaluationId }) {
   const params = new URLSearchParams({ track, ...(skill && { skill }), taskSlug, questionId, sort, tier, offset });
+  if (evaluationId) params.set('evaluationId', evaluationId);
   const page = await authFetchJson(`/api/ai-eval/community?${params}`, { signal, cache: 'no-store' });
   const feed = mapStoredEvaluations(page.items);
   return { ...page, items: feed.map((row, index) => ({ ...row, tier: scoreTier(row.score), ...mapReplyPreview(page.items[index]) })) };
@@ -243,9 +243,9 @@ export function deleteDiscussionReply(topic, id) {
   return authFetchJson(`${repliesPath(topic)}/${id}`, { method: 'DELETE' });
 }
 
-export function setCommunityScoreShared(evaluationId, shared, scoreOnly = false) {
+export function setCommunityScoreShared(evaluationId, shared) {
   return authFetchJson(`/api/ai-eval/${evaluationId}/community`, {
     method: 'PUT',
-    body: JSON.stringify({ shared, scoreOnly }),
+    body: JSON.stringify({ shared }),
   });
 }
