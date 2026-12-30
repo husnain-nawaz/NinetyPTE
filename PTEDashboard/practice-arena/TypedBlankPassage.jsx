@@ -13,7 +13,7 @@ function normalizeBlankWord(value = '') {
 /**
  * Renders Listening Fill in the Blanks with inline underline text inputs inside the passage.
  */
-export default function TypedBlankPassage({ question, promptDocument, selections, onChange, showAnswer, darkMode, allowWritingAssistance = false }) {
+export default function TypedBlankPassage({ question, promptDocument, selections, onChange, showAnswer, darkMode, allowWritingAssistance = false, examLayout = false }) {
   const { text, answers = [] } = question;
   const ids = passageBlankIds(text);
   const slotById = new Map(ids.map((id, index) => [id, index]));
@@ -30,7 +30,7 @@ export default function TypedBlankPassage({ question, promptDocument, selections
     const isCorrect = normalizeBlankWord(typedValue) === normalizeBlankWord(expected);
     const needsCorrection = showAnswer && !isCorrect;
     const status = isCorrect ? 'correct' : typedValue.trim() ? 'incorrect' : 'unanswered';
-    const colors = !showAnswer
+    const colors = examLayout ? 'border-slate-300 bg-white text-slate-900 dark:border-zinc-400 dark:bg-[#3a3a3a] dark:text-zinc-100' : !showAnswer
       ? darkMode
         ? 'border-zinc-500 text-zinc-100 focus:border-teal-400'
         : 'border-slate-500 text-slate-800 focus:border-[#1db3a8]'
@@ -51,9 +51,9 @@ export default function TypedBlankPassage({ question, promptDocument, selections
               const nextValue = event.target.value;
               onChange((prev) => ({ ...prev, [slotIdx]: nextValue }));
             }}
-            className={`w-40 max-w-full rounded-none border-0 border-b bg-transparent py-1 text-center text-base font-medium focus:outline-none focus-visible:border-b-2 sm:w-44 ${
-              showAnswer ? 'px-7' : 'px-2'
-            } ${colors}`}
+            className={`max-w-full rounded-none font-medium focus:outline-none ${examLayout
+              ? 'w-32 h-7 px-2.5 border text-xs focus:border-[#00738e]'
+              : `w-40 border-0 border-b bg-transparent py-1 text-center text-base focus-visible:border-b-2 sm:w-44 ${showAnswer ? 'px-7' : 'px-2'}`} ${colors}`}
           />
           {showAnswer && (
             <span aria-hidden="true" className={`pointer-events-none absolute left-1.5 top-1/2 grid -translate-y-1/2 ${
@@ -80,7 +80,7 @@ export default function TypedBlankPassage({ question, promptDocument, selections
       text={text}
       document={formattedPassage}
       renderText={renderText}
-      className="text-base leading-[2.8] sm:text-lg"
+      className={examLayout ? 'text-xs sm:text-[14px] leading-[2.4] text-slate-700 dark:text-zinc-200' : 'text-base leading-[2.8] sm:text-lg'}
     />
   );
 }

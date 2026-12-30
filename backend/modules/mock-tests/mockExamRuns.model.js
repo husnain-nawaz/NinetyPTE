@@ -73,6 +73,16 @@ function publicRun(row) {
   const timing = examTiming(exam);
   const limits = timing && row.status === 'in_progress' ? mockTimingDeadlines(timing, position) : null;
   const overallDeadline = row.expires_at?.getTime() ?? null;
+  const question = row.status === 'in_progress' ? exam.questions[ordinal] : null;
+  let skillQuestionNumber = 0;
+  let skillQuestionCount = 0;
+  if (question) {
+    for (const [index, item] of exam.questions.entries()) {
+      if (item.skill !== question.skill) continue;
+      skillQuestionCount += 1;
+      if (index <= ordinal) skillQuestionNumber += 1;
+    }
+  }
   return {
     id: row.id, ordinal, status: row.status, title: exam.title, durationMinutes: exam.durationMinutes,
     questionCount: exam.questions.length, mode: exam.mode, skillSection: exam.skillSection,
@@ -81,7 +91,8 @@ function publicRun(row) {
     partDeadline: limits ? Math.min(limits.partDeadline, overallDeadline) : null,
     questionDeadline: limits?.questionDeadline ?? null,
     serverNow: Date.now(),
-    question: row.status === 'in_progress' ? publicMockQuestion(exam.questions[ordinal], ordinal) : null,
+    skillQuestionNumber, skillQuestionCount,
+    question: question ? publicMockQuestion(question, ordinal) : null,
   };
 }
 

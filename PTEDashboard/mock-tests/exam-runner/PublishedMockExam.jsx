@@ -2,8 +2,10 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { MOCK_SKILLS } from '../../../backend/shared/mockTestPlans.js';
 import { mockExamRequest, readManagedResume, startPublishedMock, writeManagedResume } from '../managedMockApi';
-import { formatCountdownHMS } from './mockTestSessionStore';
+import { formatCountdownHMS, mockExamPartLabel } from './mockTestSessionStore';
 import { MockExamFooter, MockExamHeader } from './MockExamChrome';
+import ExamCentreNoiseModal, { ExamCentreNoiseButton } from './ExamCentreNoiseModal';
+import useExamCentreNoise, { DEFAULT_EXAM_NOISE } from './useExamCentreNoise';
 import {
   HeadphoneCheckScreen, MicrophoneCheckScreen, PartsOverviewScreen, ReadyToStartTestScreen, SpeakingTipsScreen, TestIntroductionScreen,
 } from './MockExamOnboardingScreens';
@@ -64,6 +66,8 @@ export default function PublishedMockExam({ track, item, resume, darkMode, onThe
   const [secondsLeft, setSecondsLeft] = useState(null);
   const [busy, setBusy] = useState(resume?.id ? 'resume' : '');
   const [recording, setRecording] = useState(false);
+  const [noisePanelOrdinal, setNoisePanelOrdinal] = useState(null);
+  const [examNoise, setExamNoise] = useState(DEFAULT_EXAM_NOISE);
   const [checkpoint, setCheckpoint] = useState('');
   const [issue, setIssue] = useState('');
   const [report, setReport] = useState(null);
@@ -75,6 +79,7 @@ export default function PublishedMockExam({ track, item, resume, darkMode, onThe
   const selectedSteps = setupSteps[item.mode === 'full' ? 'full' : item.skillSection] ?? ['intro', 'ready'];
   const steps = item.parts?.length ? ['overview', ...selectedSteps] : selectedSteps;
   const currentStep = steps[step];
+  useExamCentreNoise(examNoise, run?.question);
 
   useEffect(() => {
     const element = workspace.current;
@@ -273,13 +278,15 @@ export default function PublishedMockExam({ track, item, resume, darkMode, onThe
 
   const finished = run?.status === 'completed';
   const timeUp = run && secondsLeft === 0 && !finished;
-  const partSecondsLeft = run?.partDeadline && deadline !== null ? secondsRemaining(deadline + run.partDeadline - run.deadline) : null;
-  const hasQuestionClock = run?.questionDeadline && run.questionDeadline < run.partDeadline;
   const canExit = !recording && (!busy || finished);
   const preparing = !run && !resume?.id;
-  const timer = run && !finished && secondsLeft !== null ? formatCountdownHMS(partSecondsLeft ?? secondsLeft) : null;
-  const counter = run ? `${run.ordinal + 1} of ${run.questionCount}` : null;
+  const timer = run && !finished && secondsLeft !== null ? formatCountdownHMS(secondsLeft) : null;
+  const counter = run?.question ? `${run.skillQuestionNumber || run.ordinal + 1} of ${run.skillQuestionCount || run.questionCount}` : null;
   const lastQuestion = run && run.ordinal + 1 === run.questionCount;
+  const skill = MOCK_SKILLS[run?.question?.skill];
+  const sectionLabel = run?.mode === 'sectional' ? `${item.skill || skill} Sectional Test`
+    : run?.mode === 'timed_sectional' ? `${item.skill || skill} Timed Test`
+      : skill ? mockExamPartLabel(skill) : '';
 
   function toggleFullscreen() {
     const request = document.fullscreenElement === workspace.current
@@ -290,18 +297,22 @@ export default function PublishedMockExam({ track, item, resume, darkMode, onThe
   return (
     <div ref={workspace} data-mock-exam-workspace data-page-scroll-lock="always"
       className={`fixed left-0 top-0 z-50 flex h-dvh w-dvw flex-col font-sans ${darkMode ? 'bg-[#333333] text-zinc-100' : 'bg-white text-slate-800'}`}>
-      <MockExamHeader title={run?.title || item.title}
-        section={finished ? 'Score Summary' : run?.partLabel || (run && (item.skill || MOCK_SKILLS[run.question?.skill])) || 'Test Setup'}
-        timer={timer} counter={counter} questionTimer={hasQuestionClock ? formatCountdownHMS(secondsLeft) : null}
-        darkMode={darkMode} isFullscreen={isFullscreen} onFullscreen={document.fullscreenEnabled ? toggleFullscreen : undefined} onThemeChange={onThemeChange} />
-      <main ref={content} tabIndex={-1} className="min-h-0 flex-1 space-y-4 overflow-y-auto overscroll-contain px-5 py-6 outline-none sm:px-10 sm:py-8">
-        {issue && <p role="alert" className="rounded-xl bg-rose-500/10 p-3 text-sm text-rose-800 dark:text-rose-200">{issue}</p>}
+      {noisePanelOrdinal === run?.ordinal && run?.question?.skill === 'speaking' && (
+        <ExamCentreNoiseModal darkMode={darkMode} noiseState={examNoise} onClose={() => setNoisePanelOrdinal(null)}
+          onUpdateNoise={(settings) => setExamNoise({ ...settings, targetQuestionIndex: run.ordinal, targetTaskSlug: run.question.taskSlug })} />
+      )}
+      <MockExamHeader title={run?.title || item.title} section={finished ? 'Score Summary' : sectionLabel}
+        timer={timer} counter={counter} darkMode={darkMode} isFullscreen={isFullscreen}
+        onFullscreen={document.fullscreenEnabled ? toggleFullscreen : undefined} onThemeChange={onThemeChange}>
+        {run?.question?.skill === 'speaking' && <ExamCentreNoiseButton enabled={examNoise.enabled} onClick={() => setNoisePanelOrdinal(run.ordinal)} />}
+      </MockExamHeader>
+      <main ref={content} tabIndex={-1} aria-label={run?.question?.taskTitle} className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-5 py-6 outline-none sm:px-10 sm:py-8">
+        {issue && <p role="alert" className="mb-4 rounded-xl bg-rose-500/10 p-3 text-sm text-rose-800 dark:text-rose-200">{issue}</p>}
         {finished ? <Result report={report} progress={progress} retry={canRetry} viewScoreRoute={viewScoreRoute}
-          onRetry={() => setGradeRetry((value) => value + 1)} /> : run?.question ? <>
-          <h2 className="text-sm font-bold">{run.question.taskTitle}</h2>
+          onRetry={() => setGradeRetry((value) => value + 1)} /> : run?.question ? (
           <PublishedMockQuestion key={run.ordinal} question={run.question} response={response} onChange={updateAnswer}
             onBusy={setRecording} darkMode={darkMode} track={track} secondsLeft={secondsLeft} disabled={Boolean(busy || timeUp)} />
-        </> : preparing ? (
+        ) : preparing ? (
           <PreparationStep step={currentStep} item={item} isCore={track === 'core'} darkMode={darkMode} />
         ) : busy ? <p role="status">Opening saved mock…</p> : (
           <button type="button" className={primary} onClick={() => {
@@ -314,7 +325,7 @@ export default function PublishedMockExam({ track, item, resume, darkMode, onThe
         onNext={preparing ? nextSetupStep : run?.question ? () => move(lastQuestion ? 'finish' : 'next') : null}
         nextDisabled={Boolean(busy || recording || timeUp)}
         nextLabel={busy === 'start' ? 'Starting…' : preparing && currentStep === 'ready' ? 'Start Test' : lastQuestion ? 'Finish Test' : 'Next'}>
-        <span role="status">{timeUp ? 'Time is up. Checking the next question…' : checkpoint}</span>
+        <span role="status" className={timeUp ? 'truncate' : 'sr-only'}>{timeUp ? 'Time is up. Checking the next question…' : checkpoint}</span>
       </MockExamFooter>
     </div>
   );

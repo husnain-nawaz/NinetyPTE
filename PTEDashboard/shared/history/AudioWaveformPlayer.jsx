@@ -66,6 +66,7 @@ export default function AudioWaveformPlayer({
   onPlaybackStarted,
   onManualPlay,
   onEnded,
+  onAudioUnavailable,
   playDisabled = false,
   allowScrub = true,
   timedPlayback,
@@ -354,9 +355,12 @@ export default function AudioWaveformPlayer({
 
   const handlePlayFailure = useCallback((error) => {
     setLoadingPlayback(false);
-    if (error.name === 'NotSupportedError') setAudioUnavailable(true);
+    if (error.name === 'NotSupportedError') {
+      setAudioUnavailable(true);
+      onAudioUnavailable?.();
+    }
     setPlaying(false);
-  }, []);
+  }, [onAudioUnavailable]);
 
   const handleTogglePlay = () => {
     onManualPlay?.();
@@ -547,6 +551,7 @@ export default function AudioWaveformPlayer({
             setLoadingPlayback(false);
             onPlayingChange?.(false);
             setAudioUnavailable(true);
+            onAudioUnavailable?.();
             setPlaying(false);
           }}
           onLoadedMetadata={(e) => {

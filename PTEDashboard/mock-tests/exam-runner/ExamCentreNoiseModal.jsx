@@ -26,6 +26,18 @@ const NOISE_SCOPES = [
   },
 ];
 
+export function ExamCentreNoiseButton({ enabled, onClick }) {
+  return (
+    <button type="button" onClick={onClick} aria-label="Configure Exam Centre Noise" title="Exam Centre Noise"
+      className="relative w-7 h-7 rounded-full border border-white/60 bg-white/10 hover:bg-white/20 flex items-center justify-center cursor-pointer transition">
+      <AudioLines aria-hidden="true" className="w-3.5 h-3.5" />
+      <span className={`absolute -top-1.5 -left-2.5 rounded-full px-1 text-[8px] font-extrabold leading-tight ${enabled ? 'bg-[#3dc8c1] text-white' : 'bg-[#e0f7fa] text-[#00738e]'}`}>
+        {enabled ? 'On' : 'Off'}
+      </span>
+    </button>
+  );
+}
+
 /**
  * Interactive Exam Centre Noise modal allowing learners to preview ambient noise
  * and enable simulated room background noise for the question, type, or module.

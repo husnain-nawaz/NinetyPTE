@@ -2,7 +2,7 @@ import { Check, ChevronDown, Info, X } from 'lucide-react';
 import { countFormattedBlankMarkers, readDropdownQuestion } from '../../backend/modules/question-bank/dropdownBlanks.js';
 import QuestionPassage from '../shared/QuestionPassage';
 
-export default function DropdownBlankPassage({ question, selections, onChange, showAnswer }) {
+export default function DropdownBlankPassage({ question, selections, onChange, showAnswer, examLayout = false }) {
   const { text, blanks } = readDropdownQuestion(question.contentSnippet, question.modelAnswer);
   const byId = new Map(blanks.map((blank, index) => [blank.id, { ...blank, index }]));
   // If formatting splits a marker between text nodes, use the complete passage for tokenization.
@@ -15,7 +15,7 @@ export default function DropdownBlankPassage({ question, selections, onChange, s
     const isCorrect = selected === blank.answer;
     const needsCorrection = showAnswer && !isCorrect;
     const status = isCorrect ? 'Correct' : selected ? 'Incorrect' : 'Unanswered';
-    const colors = !showAnswer
+    const colors = examLayout ? 'border-slate-300 text-slate-800 dark:border-zinc-500 dark:text-zinc-100' : !showAnswer
       ? 'border-teal-400 text-teal-700 dark:text-teal-300'
       : isCorrect
         ? 'border-emerald-500 text-emerald-700 dark:text-emerald-300'
@@ -30,8 +30,10 @@ export default function DropdownBlankPassage({ question, selections, onChange, s
               const choice = event.target.value;
               onChange(prev => ({ ...prev, [blank.id]: choice }));
             }}
-            className="reading-blank-select w-44 max-w-full cursor-pointer appearance-none justify-center rounded-none border-0 border-b border-inherit bg-transparent px-9 py-1.5 text-center text-base font-medium text-inherit focus-visible:outline-2 focus-visible:outline-teal-600 sm:w-48">
-            <option value="" hidden>Select Answer</option>
+            className={`reading-blank-select max-w-full cursor-pointer appearance-none border-inherit font-medium text-inherit focus-visible:outline-2 focus-visible:outline-teal-600 ${examLayout
+              ? 'w-[145px] rounded-xs border bg-white py-1 pl-3 pr-8 text-xs dark:bg-[#3a3a3a]'
+              : 'w-44 justify-center rounded-none border-0 border-b bg-transparent px-9 py-1.5 text-center text-base sm:w-48'}`}>
+            <option value="" hidden>{examLayout ? 'Select...' : 'Select Answer'}</option>
             {blank.options.map(option => <option key={option} value={option}>{option}</option>)}
           </select>
           <ChevronDown aria-hidden="true" className="pointer-events-none absolute right-3 top-1/2 size-4 -translate-y-1/2" />
@@ -52,5 +54,6 @@ export default function DropdownBlankPassage({ question, selections, onChange, s
       </span>
     );
   });
-  return <QuestionPassage text={text} document={document} renderText={renderText} className="text-base leading-[2.8] sm:text-lg" />;
+  return <QuestionPassage text={text} document={document} renderText={renderText}
+    className={examLayout ? 'text-xs sm:text-[14px] leading-[2.3] text-slate-700 dark:text-zinc-200' : 'text-base leading-[2.8] sm:text-lg'} />;
 }

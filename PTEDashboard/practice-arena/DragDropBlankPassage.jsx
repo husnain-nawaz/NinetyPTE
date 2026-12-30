@@ -34,7 +34,7 @@ function transferWord(previous, wordBank, { word, from }, to) {
   return next;
 }
 
-export default function DragDropBlankPassage({ question, promptDocument, selections, onChange, showAnswer, passageClass, stableOrder = false }) {
+export default function DragDropBlankPassage({ question, promptDocument, selections, onChange, showAnswer, passageClass, stableOrder = false, examLayout = false }) {
   const { text, answers, choices } = question;
   const passageId = useId();
   const helpId = useId();
@@ -124,13 +124,15 @@ export default function DragDropBlankPassage({ question, promptDocument, selecti
     const surface = showAnswer
       ? isCorrect ? 'border-emerald-300 bg-emerald-50 text-emerald-800 dark:border-emerald-700 dark:bg-emerald-950 dark:text-emerald-200'
         : 'border-rose-300 bg-rose-50 text-rose-800 dark:border-rose-700 dark:bg-rose-950 dark:text-rose-200'
-      : 'border-slate-300 bg-slate-100 text-teal-900 hover:border-teal-500 dark:border-zinc-600 dark:bg-zinc-800 dark:text-teal-100';
+      : examLayout ? 'border-slate-400 bg-white text-slate-900 dark:border-zinc-400 dark:bg-[#3a3a3a] dark:text-white'
+        : 'border-slate-300 bg-slate-100 text-teal-900 hover:border-teal-500 dark:border-zinc-600 dark:bg-zinc-800 dark:text-teal-100';
 
     return (
       <Fragment key={index}>
         <button type="button" aria-label={label} aria-describedby={showCorrection ? correctionId : undefined} data-blank-drop={slot}
           {...dragHandlers(word, slot)} onClick={(event) => activateBlank(event, slot, word)}
-          className={`relative mx-1 inline-flex h-9 w-[var(--blank-width)] max-w-full items-center justify-center rounded-lg border px-7 align-middle text-sm font-semibold ${surface} ${word ? 'touch-none cursor-grab select-none active:cursor-grabbing' : 'cursor-pointer'} ${drag?.target === String(slot) ? 'ring-2 ring-teal-500' : ''} focus-visible:outline-2 focus-visible:outline-teal-600`}>
+          className={`relative mx-1 inline-flex w-[var(--blank-width)] max-w-full items-center justify-center border align-middle ${examLayout
+            ? 'h-7 px-3 text-xs font-medium' : 'h-9 rounded-lg px-7 text-sm font-semibold'} ${surface} ${word ? 'touch-none cursor-grab select-none active:cursor-grabbing' : 'cursor-pointer'} ${drag?.target === String(slot) ? 'ring-2 ring-teal-500' : ''} focus-visible:outline-2 focus-visible:outline-teal-600`}>
           {showAnswer && (isCorrect
             ? <Check aria-hidden="true" className="absolute left-2 top-1/2 size-4 -translate-y-1/2" />
             : <X aria-hidden="true" className="absolute left-2 top-1/2 size-4 -translate-y-1/2" />)}
@@ -145,22 +147,27 @@ export default function DragDropBlankPassage({ question, promptDocument, selecti
 
   return (
     <div ref={exerciseRef} className="min-w-0 space-y-4" style={{ '--blank-width': blankWidth }}>
-      <ResizableWritingBox className={passageClass} fieldId={passageId} label="question passage" minHeight={125} initialMaxHeight={560}>
+      {examLayout ? <QuestionPassage text={text} document={formattedPassage} renderText={renderText}
+        className="text-xs sm:text-[14px] leading-[2.4] text-slate-700 dark:text-zinc-200" /> : (
+        <ResizableWritingBox className={passageClass} fieldId={passageId} label="question passage" minHeight={125} initialMaxHeight={560}>
         <div id={passageId} role="region" aria-label="Question passage" aria-describedby={helpId} tabIndex={0}
           className="min-h-0 flex-auto overflow-auto px-4 py-3 focus:outline-hidden sm:px-5">
           <QuestionPassage text={text} document={formattedPassage} renderText={renderText} className="text-base leading-[2.6] sm:text-lg" />
         </div>
-      </ResizableWritingBox>
+        </ResizableWritingBox>
+      )}
       <p id={helpId} className="sr-only">Drag a word into a blank or select a word and then a blank. Return a placed word by selecting its blank again or dragging it back to the word bank.</p>
       <div role="group" aria-label="Word bank" aria-describedby={helpId} data-blank-drop="bank"
-        className={`flex min-h-16 flex-wrap content-center items-center gap-2.5 rounded-xl border border-teal-200 bg-white px-4 py-3 dark:border-teal-800 dark:bg-zinc-900 ${drag?.target === 'bank' ? 'ring-2 ring-teal-500' : ''}`}>
+        className={`${examLayout ? 'max-w-xl p-4 grid grid-cols-2 sm:grid-cols-4 gap-3 shadow-xs bg-[#424242] dark:bg-white'
+          : 'flex min-h-16 flex-wrap content-center items-center gap-2.5 rounded-xl border border-teal-200 bg-white px-4 py-3 dark:border-teal-800 dark:bg-zinc-900'} ${drag?.target === 'bank' ? 'ring-2 ring-teal-500' : ''}`}>
         {availableWords.map(({ word, index }) => (
           <button key={index} type="button" aria-pressed={selectedChoice === index}
             {...dragHandlers(word, null, index)} onClick={(event) => {
               if (event.detail && ignoreClick.current) return;
               setSelectedChoice((current) => current === index ? null : index);
             }}
-            className={`${wordClass} touch-none cursor-grab select-none border-teal-500/70 bg-teal-50/60 text-teal-800 hover:border-teal-700 aria-pressed:bg-teal-700 aria-pressed:text-white active:cursor-grabbing focus-visible:outline-2 focus-visible:outline-teal-600 dark:border-teal-600 dark:bg-teal-950 dark:text-teal-100 ${drag?.choiceIndex === index ? 'opacity-0' : ''}`}>
+            className={`${examLayout ? 'min-w-0 break-words px-3 py-1.5 text-xs font-medium text-center shadow-2xs bg-white text-slate-800 hover:bg-slate-100 dark:bg-[#424242] dark:text-white dark:hover:bg-[#525252]'
+              : `${wordClass} border-teal-500/70 bg-teal-50/60 text-teal-800 hover:border-teal-700 dark:border-teal-600 dark:bg-teal-950 dark:text-teal-100`} touch-none cursor-grab select-none aria-pressed:bg-teal-700 aria-pressed:text-white active:cursor-grabbing focus-visible:outline-2 focus-visible:outline-teal-600 ${drag?.choiceIndex === index ? 'opacity-0' : ''}`}>
             {word}
           </button>
         ))}

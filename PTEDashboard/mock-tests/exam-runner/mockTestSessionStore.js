@@ -227,6 +227,12 @@ function allocateCountsProportionally(total, weights) {
   return counts;
 }
 
+export function mockExamPartLabel(skill) {
+  if (skill === 'Speaking' || skill === 'Writing') return 'Part 1: Speaking and writing';
+  if (skill === 'Reading') return 'Part 2: Reading';
+  return 'Part 3: Listening';
+}
+
 /**
  * Generates an ordered mock exam queue of exact length `testItem.questions` using
  * shared practice-arena task metadata and prompts.
@@ -257,12 +263,6 @@ export function buildMockExamQueue(testItem, isCore) {
       .split('')
       .reduce((acc, ch) => acc * 31 + ch.charCodeAt(0), 7)
   );
-
-  const partLabelForSkill = (skill) => {
-    if (skill === 'Speaking' || skill === 'Writing') return 'Part 1: Speaking and writing';
-    if (skill === 'Reading') return 'Part 2: Reading';
-    return 'Part 3: Listening';
-  };
 
   const resolveTaskSkillGroup = (taskSkill) => {
     if (taskSkill === 'writing') return 'Writing';
@@ -316,7 +316,7 @@ export function buildMockExamQueue(testItem, isCore) {
           ? `${skill} Sectional Test`
           : isTimedSectional
             ? `${skill} Timed Test`
-            : partLabelForSkill(itemSkillGroup),
+            : mockExamPartLabel(itemSkillGroup),
         skillGroup: itemSkillGroup,
         taskKey,
         taskMeta,

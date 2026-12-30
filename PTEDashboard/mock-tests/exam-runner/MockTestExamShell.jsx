@@ -1,9 +1,9 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { AudioLines } from 'lucide-react';
 import { advanceMockTiming, expireMockTiming, mockTimingDeadlines } from '../../../backend/shared/mockTestTiming.js';
 import { useNavigate } from 'react-router-dom';
 import MockReportIssueModal, { MockActionToast } from '../MockReportIssueModal';
-import ExamCentreNoiseModal from './ExamCentreNoiseModal';
+import ExamCentreNoiseModal, { ExamCentreNoiseButton } from './ExamCentreNoiseModal';
+import useExamCentreNoise, { DEFAULT_EXAM_NOISE } from './useExamCentreNoise';
 import { ExamNextConfirmDialog, ExamNoticeDialog } from './ExamDialogs';
 import { MockExamFooter, MockExamHeader } from './MockExamChrome';
 import {
@@ -27,8 +27,6 @@ import {
   getMockTestPartBreakdown,
   getPartIntroSpec,
 } from './mockTestSessionStore';
-
-const DEFAULT_EXAM_NOISE = { enabled: false, scope: 'question', volume: 65 };
 
 function syncLocalMockClock(session, now) {
   const { state, completedAt } = expireMockTiming(session.timing, session.timingPosition, now);
@@ -70,7 +68,6 @@ export default function MockTestExamShell({
   const [partIntroSeconds, setPartIntroSeconds] = useState(116);
   const [pendingPartIntro, setPendingPartIntro] = useState(null);
   const [speakingStatus, setSpeakingStatus] = useState({ phase: 'prep', recordingElapsed: 0 });
-  const ambientAudioRef = useRef({ ctx: null, source: null, gain: null });
   const finished = useRef(false);
 
   const testItem = session.testItem;
@@ -184,64 +181,11 @@ export default function MockTestExamShell({
     return () => document.removeEventListener('fullscreenchange', onFsChange);
   }, []);
 
-  // Determine whether background Exam Centre Noise should play for current screen
-  const isNoiseActiveHere = useMemo(() => {
-    if (!examNoise.enabled || session.stage !== 'questions' || !activeQuestionItem) return false;
-    if (examNoise.scope === 'module') return activeQuestionItem.skillGroup === 'Speaking';
-    if (examNoise.scope === 'type') {
-      return !examNoise.targetTaskSlug || examNoise.targetTaskSlug === activeQuestionItem.taskMeta.slug;
-    }
-    return examNoise.targetQuestionIndex === session.currentQuestionIndex;
-  }, [examNoise, session.stage, session.currentQuestionIndex, activeQuestionItem]);
-
-  useEffect(() => {
-    const stopAmbient = () => {
-      try {
-        ambientAudioRef.current.source?.stop();
-        ambientAudioRef.current.ctx?.close();
-      } catch {
-        // Ignore cleanup errors
-      }
-      ambientAudioRef.current = { ctx: null, source: null, gain: null };
-    };
-
-    if (!isNoiseActiveHere) {
-      stopAmbient();
-      return undefined;
-    }
-
-    try {
-      const AudioCtx = window.AudioContext || window.webkitAudioContext;
-      if (AudioCtx) {
-        const ctx = new AudioCtx();
-        const bufferSize = ctx.sampleRate * 2;
-        const buffer = ctx.createBuffer(1, bufferSize, ctx.sampleRate);
-        const data = buffer.getChannelData(0);
-        let lastOut = 0;
-        for (let i = 0; i < bufferSize; i += 1) {
-          const white = Math.random() * 2 - 1;
-          data[i] = (lastOut + 0.03 * white) / 1.03;
-          lastOut = data[i];
-          data[i] *= 1.6;
-        }
-        const source = ctx.createBufferSource();
-        source.buffer = buffer;
-        source.loop = true;
-
-        const gain = ctx.createGain();
-        gain.gain.value = ((examNoise.volume ?? 65) / 100) * 0.06;
-        source.connect(gain);
-        gain.connect(ctx.destination);
-        source.start();
-
-        ambientAudioRef.current = { ctx, source, gain };
-      }
-    } catch {
-      // Ignore blocked audio context
-    }
-
-    return stopAmbient;
-  }, [isNoiseActiveHere, examNoise.volume]);
+  useExamCentreNoise(examNoise, session.stage === 'questions' && activeQuestionItem ? {
+    index: session.currentQuestionIndex,
+    skill: activeQuestionItem.taskMeta.skill,
+    taskSlug: activeQuestionItem.taskMeta.slug,
+  } : null);
 
   const handleToggleFullscreen = async () => {
     try {
@@ -525,13 +469,7 @@ export default function MockTestExamShell({
         timer={showTopCounterHUD && !completedScore ? topTimerDisplay : null} counter={topCounterLabel}
         darkMode={darkMode} isFullscreen={isFullscreen} onFullscreen={handleToggleFullscreen} onThemeChange={handleToggleDarkMode}>
         {!completedScore && !pendingPartIntro && session.stage === 'questions' && activeQuestionItem?.skillGroup === 'Speaking' && (
-          <button type="button" onClick={() => setNoiseModalOpen(true)} aria-label="Configure Exam Centre Noise" title="Exam Centre Noise"
-            className="relative flex size-7 cursor-pointer items-center justify-center rounded-full border border-white/60 bg-white/10 transition hover:bg-white/20">
-            <AudioLines aria-hidden="true" className="size-3.5" />
-            <span className={`absolute -top-1.5 -left-2.5 rounded-full px-1 text-[8px] font-extrabold leading-tight ${examNoise.enabled ? 'bg-[#3dc8c1] text-white' : 'bg-[#e0f7fa] text-[#00738e]'}`}>
-              {examNoise.enabled ? 'On' : 'Off'}
-            </span>
-          </button>
+          <ExamCentreNoiseButton enabled={examNoise.enabled} onClick={() => setNoiseModalOpen(true)} />
         )}
       </MockExamHeader>
 
