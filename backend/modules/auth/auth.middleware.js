@@ -1,6 +1,7 @@
 import { hasDashboardPermission } from '../../shared/dashboardPermissions.js';
 import { isPortalRestricted } from '../../shared/accountAccess.js';
 import { APEX_PANEL_NAME } from '../../shared/apexPanel.js';
+import { SESSION_ENDED_HEADER } from '../../shared/authSession.js';
 import { sendError } from '../../shared/apiResponse.js';
 import { withDashboardPermissions } from '../roles/roles.model.js';
 import { findUserById } from './auth.model.js';
@@ -25,20 +26,23 @@ function parseCookies(cookieHeader) {
   return result;
 }
 
+export function extractSessionCookie(req) {
+  return parseCookies(req.headers.cookie)[AUTH_COOKIE_NAME] || null;
+}
+
 export function extractTokenFromRequest(req) {
   const authHeader = req.headers.authorization || '';
   if (authHeader.startsWith('Bearer ')) {
     return authHeader.slice(7).trim();
   }
-  const cookies = parseCookies(req.headers.cookie);
-  return cookies[AUTH_COOKIE_NAME] || null;
+  return extractSessionCookie(req);
 }
 
 export async function getRequestSessionUser(req) {
   const claims = verifyAuthToken(extractTokenFromRequest(req));
   if (!claims) return null;
   const user = await findUserById(claims.sub);
-  return user && user.sessionVersion === (claims.sessionVersion ?? 0) ? user : null;
+  return user && user.sessionVersion === claims.sessionVersion ? user : null;
 }
 
 /**
@@ -69,6 +73,8 @@ export async function requireAuth(req, res, next) {
   try {
     const user = await getRequestSessionUser(req);
     if (!user) {
+      res.set('Cache-Control', 'private, no-store');
+      res.set(SESSION_ENDED_HEADER, '1');
       return sendError(res, 'User session is no longer valid', 401);
     }
     req.user = user;

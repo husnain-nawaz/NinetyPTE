@@ -1,6 +1,6 @@
 import { Suspense, useEffect } from 'react';
 import { BrowserRouter, Routes, Route, Navigate, useLocation } from 'react-router-dom';
-import { isAuthRoutePath, restoreOrVerifySession } from './utils/auth';
+import { isAuthRoutePath, monitorAuthSession, restoreOrVerifySession } from './utils/auth';
 import { ACCOUNT_RESTRICTED_PATH } from '../../backend/shared/accountAccess.js';
 import { APEX_PANEL_PATH, isApexPanelPath } from '../../backend/shared/apexPanel.js';
 import GuestOnlyRoute from './components/auth/GuestOnlyRoute';
@@ -1082,6 +1082,7 @@ function AppContent() {
 export default function App({ initialTheme }) {
   useEffect(() => {
     restoreOrVerifySession();
+    return monitorAuthSession();
   }, []);
 
   return (

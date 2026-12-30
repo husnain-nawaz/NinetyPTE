@@ -1,10 +1,11 @@
 import { isPortalRestricted } from '../../../backend/shared/accountAccess.js';
 import { APEX_PANEL_PATH, APEX_PANEL_PROFILE_PATH, isApexPanelPath } from '../../../backend/shared/apexPanel.js';
 import { getPortalHomePath, hasDashboardAccess } from '../../../backend/shared/dashboardPermissions.js';
-import { fetchWithServiceRetry } from './fetchWithServiceRetry';
+import { fetchWithServiceRetry, SESSION_CHECK_EVENT } from './fetchWithServiceRetry';
 
 export const USER_STORAGE_KEY = 'ninetypte_user';
 export const PROFILE_RESTART_NOTICE_KEY = 'ninetypte_profile_restarted';
+export const SESSION_ENDED_NOTICE_KEY = 'ninetypte_session_ended';
 export const AUTH_CHANGE_EVENT = 'ninetypte:auth-change';
 const AUTH_PAGE_PATH_RE = /^\/(?:login|signin|signup|register)\/?$/i;
 const GOOGLE_GSI_SCRIPT_ID = 'ninetypte-google-gsi';
@@ -13,6 +14,8 @@ const APEX_PANEL_PROFILE_API = `/api/auth${APEX_PANEL_PROFILE_PATH}`;
 
 let googleScriptPromise = null;
 let syncSessionPromise = null;
+let activeSessionCheck = null;
+let logoutPromise = null;
 let cachedSnapshotRaw;
 let cachedSnapshotUser = null;
 
@@ -216,18 +219,30 @@ function clearLocalStoredUser() {
   notifyAuthChange();
 }
 
+function sameStoredSession(current, requested) {
+  return current?.id === requested?.id && current?.token === requested?.token &&
+    current?.sessionVersion === requested?.sessionVersion && current?.loginTime === requested?.loginTime;
+}
+
+function forgetEndedSession() {
+  try { sessionStorage.setItem(SESSION_ENDED_NOTICE_KEY, '1'); } catch { /* Sign-out still works without session storage. */ }
+  clearLocalStoredUser();
+}
+
 /**
- * Clears the local auth session immediately and notifies the backend to clear the HTTP cookie.
+ * Clears local state and revokes the exact session submitted to the server.
  */
 export function clearUserSession() {
-  clearLocalStoredUser();
-
-  if (typeof fetch === 'function') {
-    fetch('/api/auth/logout', {
+  const token = getAuthToken();
+  if (typeof fetch === 'function' && !logoutPromise) {
+    logoutPromise = fetch('/api/auth/logout', {
       method: 'POST',
       credentials: 'include',
-    }).catch(() => {});
+      ...(token && { headers: { Authorization: `Bearer ${token}` } }),
+      signal: AbortSignal.timeout(10_000),
+    }).catch(() => {}).finally(() => { logoutPromise = null; });
   }
+  clearLocalStoredUser();
 }
 
 async function apiFetchJson(url, options = {}) {
@@ -275,6 +290,37 @@ export async function verifyDashboardSession(userId, signal) {
   const result = await apiFetchJson('/api/auth/session', { cache: 'no-store', signal });
   const { authenticated, user } = result.data || {};
   return Boolean(result.ok && authenticated && user?.id === userId && hasDashboardAccess(user));
+}
+
+export function monitorAuthSession() {
+  function check() {
+    const session = getStoredUser();
+    if (!session || activeSessionCheck || logoutPromise) return;
+    activeSessionCheck = apiFetchJson('/api/auth/session?check=1', { cache: 'no-store', signal: AbortSignal.timeout(8_000) })
+      .then((result) => {
+        if (result.ok && result.data?.authenticated === false && sameStoredSession(getStoredUser(), session)) {
+          forgetEndedSession();
+        }
+      })
+      .finally(() => { activeSessionCheck = null; });
+  }
+
+  function checkVisible() {
+    if (document.visibilityState === 'visible') check();
+  }
+
+  window.addEventListener(SESSION_CHECK_EVENT, check);
+  window.addEventListener('focus', checkVisible);
+  window.addEventListener('pageshow', checkVisible);
+  document.addEventListener('visibilitychange', checkVisible);
+  const timer = window.setInterval(checkVisible, 10_000);
+  return () => {
+    window.clearInterval(timer);
+    window.removeEventListener(SESSION_CHECK_EVENT, check);
+    window.removeEventListener('focus', checkVisible);
+    window.removeEventListener('pageshow', checkVisible);
+    document.removeEventListener('visibilitychange', checkVisible);
+  };
 }
 
 export async function fetchApexPanelProfile(signal) {
@@ -467,6 +513,10 @@ export async function requestPasswordResetEmail(email) {
  */
 export async function restoreOrVerifySession({ force = false } = {}) {
   if (typeof window === 'undefined') return null;
+  if (logoutPromise) {
+    await logoutPromise;
+    return getStoredUser();
+  }
   if (!force && syncSessionPromise) {
     return syncSessionPromise;
   }
@@ -475,11 +525,12 @@ export async function restoreOrVerifySession({ force = false } = {}) {
   const run = apiFetchJson('/api/auth/session', {
     method: 'GET',
     cache: 'no-store',
+    signal: AbortSignal.timeout(10_000),
   })
     .then((result) => {
       const existing = getStoredUser();
 
-      if (!result.ok || !result.data || existing?.loginTime !== requestedSession?.loginTime || existing?.token !== requestedSession?.token) {
+      if (!result.ok || !result.data || !sameStoredSession(existing, requestedSession)) {
         return existing;
       }
 
@@ -519,9 +570,7 @@ export async function restoreOrVerifySession({ force = false } = {}) {
         });
       }
 
-      if (existing) {
-        clearLocalStoredUser();
-      }
+      if (existing && result.data.authenticated === false) forgetEndedSession();
       return null;
     })
     .finally(() => {

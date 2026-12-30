@@ -257,58 +257,91 @@ async function insertSignupUser(account, referral) {
 export async function createLocalUser({ name, email, phoneCode = '+92', phone = '', passwordHash, referral = {} }) {
   const result = await insertSignupUser({
     ...scalarFields({ name: name.trim(), email: email.trim(), phoneCode: phoneCode || '+92', phone: phone.trim(), passwordHash }),
-    authProvider: 'local', role: 'student', emailVerified: true, lastLoginAt: () => 'CURRENT_TIMESTAMP',
+    authProvider: 'local', role: 'student', emailVerified: true, sessionVersion: 1, lastLoginAt: () => 'CURRENT_TIMESTAMP',
   }, referral);
-  return findUserById(result.identifiers[0].id);
+  return readNewAccountSession(result.identifiers[0].id);
 }
 
-export async function upsertGoogleUser({ googleId, email, name, avatarUrl }, resolveReferral) {
-  const users = await getUsers();
-  const normalizedEmail = email.trim().toLowerCase();
+async function readNewAccountSession(id) {
+  const account = await findUserById(id);
+  return account?.sessionVersion === 1 ? account : null;
+}
+
+// Call while holding the user's write lock. Return only the generation issued by this login.
+async function rotateLoginSession(users, row, fields = {}) {
+  const changes = { ...fields, lastLoginAt: new Date(), sessionVersion: row.sessionVersion + 1 };
+  await users.update(row.id, changes);
+  return sanitizePublicUser({ ...row, ...changes });
+}
+
+export async function startPasswordSession(userId, verifiedPasswordHash) {
+  const source = await getDataSource('auth');
+  return source.transaction('READ COMMITTED', async (manager) => {
+    const users = manager.getRepository(User);
+    const row = await users.createQueryBuilder('user').addSelect('user.passwordHash')
+      .where('user.id = :userId', { userId }).setLock('pessimistic_write').getOne();
+    if (!sanitizePublicUser(row) || row.passwordHash !== verifiedPasswordHash) return null;
+    return rotateLoginSession(users, row);
+  });
+}
+
+async function findGoogleLoginAccount(users, googleId, normalizedEmail) {
   const matches = await users.createQueryBuilder('user')
     .addSelect('user.googleId')
     .where('user.googleId = :googleId OR LOWER(user.email) = :normalizedEmail', scalarFields({ googleId, normalizedEmail }))
     .orderBy('(user.googleId = :googleId)', 'DESC')
     .limit(2).getMany();
-  if (matches.some((account) => account.deletedAt)) return null;
-  const [existing] = matches;
+  return matches.find((account) => account.deletedAt) ?? matches[0];
+}
 
-  if (existing) {
-    if (existing.role === 'superadmin') {
-      const googleSignInAllowed = isSuperAdminEmail(existing.email)
-        ? isSuperAdminEmail(email) && (!existing.googleId || existing.googleId === googleId)
-        : existing.websiteAdministrator && existing.googleId === googleId;
-      if (!googleSignInAllowed) return null;
+function startGoogleSession(users, existing, { googleId, normalizedEmail, name, avatarUrl }) {
+  if (existing.deletedAt) return null;
+  return users.manager.transaction('READ COMMITTED', async (manager) => {
+    const accounts = manager.getRepository(User);
+    const row = await accounts.createQueryBuilder('user').addSelect('user.googleId')
+      .where('user.id = :id', { id: existing.id }).setLock('pessimistic_write').getOne();
+    if (!sanitizePublicUser(row) || (row.googleId !== googleId && row.email.trim().toLowerCase() !== normalizedEmail)) return null;
+    if (row.role === 'superadmin') {
+      const allowed = isSuperAdminEmail(row.email)
+        ? isSuperAdminEmail(normalizedEmail) && (!row.googleId || row.googleId === googleId)
+        : row.websiteAdministrator && row.googleId === googleId;
+      if (!allowed) return null;
     }
-    const nextProvider =
-      existing.authProvider === 'local' ? 'both' : existing.authProvider || 'google';
-    await users.createQueryBuilder().update(User).set({
-      ...scalarFields({
-        googleId,
-        ...(avatarUrl != null && { avatarUrl }),
-        ...(name && existing.role !== 'superadmin' && { name }),
-      }),
-      authProvider: nextProvider, emailVerified: true, lastLoginAt: () => 'CURRENT_TIMESTAMP',
-    }).where('id = :id AND account_deleted_at IS NULL AND session_version = :version', {
-      id: existing.id, version: existing.sessionVersion,
-    }).execute();
-    const signedIn = await findUserById(existing.id);
-    return signedIn?.sessionVersion === existing.sessionVersion ? signedIn : null;
-  }
+    return rotateLoginSession(accounts, row, scalarFields({
+      googleId,
+      ...(avatarUrl != null && { avatarUrl }),
+      ...(name && row.role !== 'superadmin' && { name }),
+      authProvider: row.authProvider === 'local' ? 'both' : row.authProvider || 'google',
+      emailVerified: true,
+    }));
+  });
+}
+
+export async function upsertGoogleUser({ googleId, email, name, avatarUrl }, resolveReferral) {
+  const users = await getUsers();
+  const normalizedEmail = email.trim().toLowerCase();
+  const profile = { googleId, normalizedEmail, name, avatarUrl };
+  const existing = await findGoogleLoginAccount(users, googleId, normalizedEmail);
+  if (existing) return startGoogleSession(users, existing, profile);
 
   const assignedRole = isSuperAdminEmail(email) ? 'superadmin' : 'student';
   const referral = assignedRole === 'student' ? await resolveReferral?.() : {};
-  const inserted = await insertSignupUser({
-    ...scalarFields({ name: name.trim(), email: email.trim(), googleId, avatarUrl }),
-    authProvider: 'google', role: assignedRole, emailVerified: true, lastLoginAt: () => 'CURRENT_TIMESTAMP',
-  }, referral);
-  return findUserById(inserted.identifiers[0].id);
+  try {
+    const inserted = await insertSignupUser({
+      ...scalarFields({ name: name.trim(), email: email.trim(), googleId, avatarUrl }),
+      authProvider: 'google', role: assignedRole, emailVerified: true, sessionVersion: 1, lastLoginAt: () => 'CURRENT_TIMESTAMP',
+    }, referral);
+    return readNewAccountSession(inserted.identifiers[0].id);
+  } catch (error) {
+    if ((error.driverError?.code ?? error.code) !== 'ER_DUP_ENTRY') throw error;
+    const created = await findGoogleLoginAccount(users, googleId, normalizedEmail);
+    if (!created) throw error;
+    return startGoogleSession(users, created, profile);
+  }
 }
 
-export async function markUserLastLogin(userId, sessionVersion) {
-  const id = Number(userId);
-  if (!Number.isSafeInteger(id) || id < 1) return;
-  await (await getUsers()).createQueryBuilder().update(User).set({ lastLoginAt: () => 'CURRENT_TIMESTAMP' })
+export async function revokeLoginSession(id, sessionVersion) {
+  await (await getUsers()).createQueryBuilder().update(User).set({ sessionVersion: () => 'session_version + 1' })
     .where('id = :id AND account_deleted_at IS NULL AND session_version = :sessionVersion', { id, sessionVersion }).execute();
 }
 

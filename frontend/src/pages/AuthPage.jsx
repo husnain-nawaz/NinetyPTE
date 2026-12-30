@@ -12,6 +12,7 @@ import {
   fetchAuthConfig,
   loadGoogleIdentityScript,
   PROFILE_RESTART_NOTICE_KEY,
+  SESSION_ENDED_NOTICE_KEY,
   requestPasswordResetEmail,
   resolvePostAuthDestination,
   startGoogleDirectLogin,
@@ -28,6 +29,9 @@ export default function AuthPage({ initialMode = 'signin' }) {
     } catch {
       return false;
     }
+  });
+  const [sessionEnded] = useState(() => {
+    try { return sessionStorage.getItem(SESSION_ENDED_NOTICE_KEY) === '1'; } catch { return false; }
   });
   const [mode, setMode] = useState(initialMode); // 'signin' | 'signup'
   
@@ -57,13 +61,13 @@ export default function AuthPage({ initialMode = 'signin' }) {
   });
 
   useEffect(() => {
-    if (!profileRestarted) return;
     try {
-      sessionStorage.removeItem(PROFILE_RESTART_NOTICE_KEY);
+      if (profileRestarted) sessionStorage.removeItem(PROFILE_RESTART_NOTICE_KEY);
+      if (sessionEnded) sessionStorage.removeItem(SESSION_ENDED_NOTICE_KEY);
     } catch {
       // The notice can still render if the browser blocks storage changes.
     }
-  }, [profileRestarted]);
+  }, [profileRestarted, sessionEnded]);
 
   useEffect(() => {
     let active = true;
@@ -210,6 +214,10 @@ export default function AuthPage({ initialMode = 'signin' }) {
 
           {profileRestarted && <p role="status" className="rounded-xl border border-slate-200 bg-slate-50 px-4 py-3 text-sm font-semibold">
             Your profile data was removed. Sign in with your existing credentials to start fresh.
+          </p>}
+
+          {sessionEnded && <p role="status" className="rounded-xl border border-slate-200 bg-slate-50 px-4 py-3 text-sm font-semibold">
+            Your session has ended. Sign in again to continue. Each account can be signed in on one browser or device at a time.
           </p>}
 
           {/* Segmented Switch: Sign In vs Sign Up Pill */}

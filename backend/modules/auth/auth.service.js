@@ -2,6 +2,8 @@ import crypto from 'node:crypto';
 import { env } from '../../config/env.js';
 
 export const AUTH_COOKIE_NAME = 'ninetypte_token';
+// Earlier tokens could share one generation across multiple sign-ins.
+const SESSION_POLICY = 'single-login';
 
 const sessionKey = crypto.createHmac('sha256', env.jwtSecret).update('ninetypte/session/v2').digest();
 
@@ -55,7 +57,8 @@ export function signAuthToken(user, expiresInSeconds = 60 * 60 * 24 * 7) {
       sub: user.id,
       email: user.email,
       role: user.role,
-      sessionVersion: user.sessionVersion || 0,
+      sessionVersion: user.sessionVersion,
+      sessionPolicy: SESSION_POLICY,
       iat: now,
       exp: now + expiresInSeconds,
     })
@@ -100,6 +103,7 @@ export function verifyAuthToken(token) {
     const claims = JSON.parse(fromBase64Url(payloadB64));
     const now = Math.floor(Date.now() / 1000);
     if (header?.alg !== 'HS256' || !Number.isSafeInteger(claims?.sub) || claims.sub < 1 ||
+        claims.sessionPolicy !== SESSION_POLICY || !Number.isSafeInteger(claims.sessionVersion) || claims.sessionVersion < 1 ||
         !Number.isSafeInteger(claims.exp) || claims.exp <= now) {
       return null;
     }

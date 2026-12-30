@@ -8,7 +8,7 @@ import { findUiControlByKey } from '../ui-control/uiControl.model.js';
 import { writeAdminAuditLog, writeAuthSecurityLog } from '../logs/logs.model.js';
 import { withSessionDashboardPermissions } from '../roles/roles.model.js';
 import { resolveSignupReferral } from '../promo/promo.model.js';
-import { extractTokenFromRequest } from './auth.middleware.js';
+import { extractSessionCookie, extractTokenFromRequest } from './auth.middleware.js';
 import { findActiveAccountIdByNumber } from './accountNumbers.model.js';
 import {
   createLocalUser,
@@ -17,15 +17,14 @@ import {
   findApexPanelProfile,
   findApexPanelProfilePhoto,
   findUserByEmailWithSecret,
-  findUserById,
   findDirectoryAccount,
   findWebsiteAdministratorCandidate,
   listAdminUsers,
   listWebsiteAdministrators,
-  markUserLastLogin,
   parseDirectoryAccountId,
-  sanitizePublicUser,
+  revokeLoginSession,
   setWebsiteAdministrator,
+  startPasswordSession,
   updateApexPanelPassword,
   updateApexPanelProfile,
   upsertGoogleUser,
@@ -151,6 +150,7 @@ export const registerUser = asyncHandler(async (req, res) => {
     passwordHash,
     referral,
   });
+  if (!user) return sendError(res, 'Account created. Please sign in to continue.', 409);
 
   const expiresInSec = rememberMe ? 60 * 60 * 24 * 30 : 60 * 60 * 24;
   const token = signAuthToken(user, expiresInSec);
@@ -189,11 +189,8 @@ export const loginUser = asyncHandler(async (req, res) => {
     return sendError(res, 'Invalid email or password.', 401);
   }
 
-  const account = sanitizePublicUser(userRecord);
-  if (!account) return sendError(res, 'Invalid email or password.', 401);
-  await markUserLastLogin(account.id, account.sessionVersion);
-  const current = await findUserById(account.id);
-  if (!current || current.sessionVersion !== account.sessionVersion) return sendError(res, 'Invalid email or password.', 401);
+  const current = await startPasswordSession(userRecord.id, userRecord.passwordHash);
+  if (!current) return sendError(res, 'Invalid email or password.', 401);
   const user = await withSessionDashboardPermissions(current);
   const expiresInSec = rememberMe ? 60 * 60 * 24 * 30 : 60 * 60 * 24;
   const token = signAuthToken(user, expiresInSec);
@@ -418,7 +415,10 @@ export const readDirectoryBilling = readAccount(getAccountBilling);
 export const getSessionStatus = asyncHandler(async (req, res) => {
   res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, private');
   res.setHeader('Pragma', 'no-cache');
-  res.setHeader('Vary', 'Cookie');
+  res.vary('Cookie');
+  res.vary('Authorization');
+
+  if (req.query?.check === '1') return sendSuccess(res, { authenticated: Boolean(req.user) });
 
   if (!req.user) {
     return sendSuccess(
@@ -443,10 +443,14 @@ export const getSessionStatus = asyncHandler(async (req, res) => {
 });
 
 /**
- * POST /api/auth/logout — clears the auth session cookie.
+ * POST /api/auth/logout — revokes the submitted session and clears its cookie.
  */
-export const logoutUser = asyncHandler(async (_req, res) => {
-  res.clearCookie(AUTH_COOKIE_NAME, { path: '/' });
+export const logoutUser = asyncHandler(async (req, res) => {
+  res.set('Cache-Control', 'private, no-store');
+  const token = extractTokenFromRequest(req);
+  const claims = verifyAuthToken(token);
+  if (claims) await revokeLoginSession(claims.sub, claims.sessionVersion);
+  if (token && token === extractSessionCookie(req)) res.clearCookie(AUTH_COOKIE_NAME, { path: '/' });
   return sendSuccess(res, { loggedOut: true }, 'Signed out successfully');
 });
 

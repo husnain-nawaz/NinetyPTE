@@ -1,3 +1,6 @@
+import { SESSION_ENDED_HEADER } from '../../../backend/shared/authSession.js';
+
+export const SESSION_CHECK_EVENT = 'ninetypte:check-session';
 const TEMPORARY_SERVICE_STATUSES = new Set([502, 503, 504]);
 
 export function readRetryAfterMs(response) {
@@ -27,12 +30,19 @@ function waitForRetry(delay, signal) {
   });
 }
 
+function observeSession(response) {
+  if (response.status === 401 && response.headers.get(SESSION_ENDED_HEADER) === '1' && typeof window !== 'undefined') {
+    window.dispatchEvent(new Event(SESSION_CHECK_EVENT));
+  }
+  return response;
+}
+
 // Keep reads pending across a temporary outage. Only opt in a different method when repeated execution is safe.
 export async function fetchWithServiceRetry(input, options = {}, { readOnly = false, timeoutMs } = {}) {
   const request = typeof Request !== 'undefined' && input instanceof Request ? input : null;
   const method = (options.method ?? request?.method ?? 'GET').toUpperCase();
   const retryable = method === 'GET' || method === 'HEAD' || readOnly;
-  if (!retryable && !timeoutMs) return fetch(input, options);
+  if (!retryable && !timeoutMs) return observeSession(await fetch(input, options));
 
   const signal = options.signal ?? request?.signal;
   for (let attempt = 0; ; attempt += 1) {
@@ -45,7 +55,7 @@ export async function fetchWithServiceRetry(input, options = {}, { readOnly = fa
     } catch (error) {
       if (!retryable || signal?.aborted || (!timeout?.aborted && !(attempt > 0 && error instanceof TypeError))) throw error;
     }
-    if (response && (!retryable || !TEMPORARY_SERVICE_STATUSES.has(response.status))) return response;
+    if (response && (!retryable || !TEMPORARY_SERVICE_STATUSES.has(response.status))) return observeSession(response);
     response?.body?.cancel().catch(() => {});
     await waitForRetry(retryDelay(response, attempt), signal);
   }
