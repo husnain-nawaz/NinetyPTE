@@ -30,12 +30,16 @@ export function moderationState(row) {
 
 const DEFAULT_ADMIN_NAME = `${APEX_PANEL_NAME} Administrator`;
 
+export function accountDisplayName({ role, name }) {
+  return role === 'superadmin' && name === 'Super Admin' ? DEFAULT_ADMIN_NAME : name;
+}
+
 function accountIdentity(row) {
   const profilePhoto = row.role === 'superadmin' && row.profilePhotoKey;
   return {
     id: row.id,
     accountNumber: accountNumberFor(row),
-    name: row.role === 'superadmin' && row.name === 'Super Admin' ? DEFAULT_ADMIN_NAME : row.name,
+    name: accountDisplayName(row),
     email: row.email,
     phoneCode: row.phoneCode || '+92',
     phone: row.phone || '',

@@ -336,7 +336,7 @@ function ChoiceAnswerCard({ title, ids, correctIds, optionLabels, emptyText }) {
   );
 }
 
-function ChoiceScoreReview({ review, scoreCards, questionAudioUrl }) {
+function ChoiceScoreReview({ review, scoreCards, questionAudioUrl, responsePrivate }) {
   const { questionText, stem, options = [], correctIds = [], selectedIds, durationSeconds, audioDuration } = review;
   const optionLabels = new Map(options.map(({ id, label }) => [id, label]));
   const [min, sec] = formatMMSS(durationSeconds).split(':');
@@ -367,7 +367,7 @@ function ChoiceScoreReview({ review, scoreCards, questionAudioUrl }) {
         <ChoiceAnswerCard title="Correct Answer" ids={correctIds} correctIds={correctIds}
           optionLabels={optionLabels} emptyText="Answer key unavailable for this attempt." />
         <ChoiceAnswerCard title="User’s Response" ids={selectedIds} correctIds={correctIds}
-          optionLabels={optionLabels} emptyText={selectedIds ? 'No options selected.' : 'Selections unavailable for this attempt.'} />
+          optionLabels={optionLabels} emptyText={responsePrivate ? 'Response is private.' : selectedIds ? 'No options selected.' : 'Selections unavailable for this attempt.'} />
       </div>
     </>
   );
@@ -427,7 +427,7 @@ function WritingScoreReview({ scoreLabels, row }) {
           User&apos;s Response
         </h2>
         <p className="whitespace-pre-wrap break-words p-4 text-sm leading-relaxed text-slate-700">
-          {writing?.responseText || 'The response text is unavailable for this attempt.'}
+          {writing?.responseText || (row.communityResponsePrivate ? 'Response is private.' : 'The response text is unavailable for this attempt.')}
         </p>
         {writing && (
           <dl className="flex flex-wrap items-center justify-between gap-3 border-t border-slate-100 px-4 py-2.5 text-xs text-slate-600">
@@ -524,14 +524,6 @@ export default function ScoreAnalysisModal({ taskMeta, row, onClose, children })
 
         {/* Body by Task Variant */}
         <div key={row.id || row.qid} className="min-h-0 space-y-4 overflow-y-auto overscroll-contain p-5 sm:p-6">
-          {taskMeta.modalType === 'summary' && (
-            <div className="flex flex-wrap justify-center gap-3">
-              {row.scoreCards.map(({ label, score, max }) => {
-                const style = getHeaderSkillStyle(label);
-                return <ScoreRingCard key={label} label={label} score={score} max={max} accentClass={style.bg} ringColor={style.ring} />;
-              })}
-            </div>
-          )}
           {taskMeta.modalType === 'speaking' && (
             <>
               <ScoreOverview labels={taskMeta.scoreLabels} scores={row.scores} enablingSkills={row.enablingSkills} />
@@ -553,7 +545,7 @@ export default function ScoreAnalysisModal({ taskMeta, row, onClose, children })
                 </CollapsibleTealSection>
               )}
 
-              <AudioWaveformPlayer
+              {!row.communityResponsePrivate && <AudioWaveformPlayer
                 bufferRecording
                 taskCode={taskMeta.code}
                 audioLabel={questionMedia || row.questionAudioUrl ? 'your recording' : 'recording'}
@@ -566,7 +558,7 @@ export default function ScoreAnalysisModal({ taskMeta, row, onClose, children })
                 isSilent={Boolean(row.isSilent || ((row.scores?.Speaking ?? 1) === 0 && !row.detectedTranscript))}
                 speechText={row.detectedTranscript || row.plainTranscript || row.questionText || ''}
                 seedKey={row.id || row.qid || ''}
-              />
+              />}
 
               <div className="rounded-xl border border-slate-200 bg-white overflow-hidden">
                 <div className="bg-[#45d0c7] px-4 py-2 text-xs font-bold text-white flex items-center justify-between">
@@ -576,6 +568,7 @@ export default function ScoreAnalysisModal({ taskMeta, row, onClose, children })
                 </div>
 
                 <div className="p-4 text-xs sm:text-[13px] leading-relaxed text-slate-600 space-y-3">
+                  {row.communityResponsePrivate && <p>Recording and transcript are private.</p>}
                   {row.detectedTranscript && !row.plainTranscript && (
                     <p>
                       {row.comparisonMode === 'word-order' && <span className="font-semibold">What you said </span>}
@@ -668,7 +661,7 @@ export default function ScoreAnalysisModal({ taskMeta, row, onClose, children })
 
           {taskMeta.modalType === 'choice' && (
             <ChoiceScoreReview review={row.choiceReview} scoreCards={row.scoreCards}
-              questionAudioUrl={row.choiceReview.audioUrl || row.questionAudioUrl} />
+              questionAudioUrl={row.choiceReview.audioUrl || row.questionAudioUrl} responsePrivate={row.communityResponsePrivate} />
           )}
 
           {taskMeta.modalType === 'objective' && (
@@ -780,7 +773,7 @@ export default function ScoreAnalysisModal({ taskMeta, row, onClose, children })
                     User&apos;s Response
                   </div>
                   <div className="p-5 flex items-center justify-center min-h-[110px]">
-                    {row.userOrder ? (
+                    {row.communityResponsePrivate ? <p className="text-sm text-slate-500">Response is private.</p> : row.userOrder ? (
                       <ol aria-label="Submitted paragraph order" className="flex w-full justify-center gap-1.5 py-2 sm:gap-2.5">
                         {row.userOrder.map((letter, idx) => {
                           const pair = row.pairStatuses?.[idx - 1];
@@ -883,7 +876,7 @@ export default function ScoreAnalysisModal({ taskMeta, row, onClose, children })
                 </div>
 
                 <div className="p-4 space-y-3 text-xs sm:text-[13px]">
-                  {dictationTab === 'analyzed' ? (
+                  {row.communityResponsePrivate ? <p className="text-slate-500">Response is private.</p> : dictationTab === 'analyzed' ? (
                     <p className="text-slate-700">{row.userResponseText}</p>
                   ) : (
                     <>
@@ -914,7 +907,7 @@ export default function ScoreAnalysisModal({ taskMeta, row, onClose, children })
               </div>
 
               <CollapsibleTealSection title="Suggestions" defaultOpen>
-                <p className="whitespace-pre-line font-semibold text-slate-700">{row.suggestions}</p>
+                <p className="whitespace-pre-line font-semibold text-slate-700">{row.communityResponsePrivate ? 'Feedback is private.' : row.suggestions}</p>
               </CollapsibleTealSection>
             </>
           )}

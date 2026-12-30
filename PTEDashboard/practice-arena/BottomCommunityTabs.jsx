@@ -148,8 +148,9 @@ function formatPracticeScore(item, taskMeta) {
 
 function ScoreButtons({ item, taskMeta, onOpen }) {
   const { skill, slug, hasDropdownBlanks, hasDragDropBlanks } = taskMeta;
-  const multiCards = item.communityScoreCards?.length > 1
-    ? item.communityScoreCards : item.hiwReview?.scoreCards || item.dictationReview?.scoreCards;
+  const multiCards = item.hiwReview?.scoreCards || item.dictationReview?.scoreCards ||
+    (item.communityScoreCards?.length > 1 && (isHighlightIncorrectTask(skill, slug) || isWriteFromDictationTask(skill, slug))
+      ? item.communityScoreCards : null);
   return (
     <div className="flex shrink-0 flex-wrap items-center gap-2">
       {Array.isArray(multiCards) && multiCards.length ? (
@@ -175,13 +176,6 @@ function ScoreButtons({ item, taskMeta, onOpen }) {
 }
 
 export function buildModalPayload(taskMeta, activeQuestion, scoreItem) {
-  if (scoreItem.communitySummary) {
-    const scoreCards = scoreItem.communityScoreCards ?? [];
-    return {
-      meta: { code: taskMeta.code, title: taskMeta.title, skill: taskMeta.skill, modalType: 'summary', scoreLabels: scoreCards.map(card => card.label) },
-      row: { id: scoreItem.id, qid: formatQuestionReference(activeQuestion), title: activeQuestion.title, scoreCards },
-    };
-  }
   const isSpeaking = taskMeta.skill === 'speaking';
   const isWriting = taskMeta.skill === 'writing';
   const isSpokenSummary = taskMeta.hasSpokenSummaryEditor;
@@ -193,6 +187,13 @@ export function buildModalPayload(taskMeta, activeQuestion, scoreItem) {
   const hiwReview = scoreItem.hiwReview;
   const dictationReview = scoreItem.dictationReview;
   const reorderReview = scoreItem.reorderReview;
+  const isDictation = isWriteFromDictationTask(taskMeta.skill, taskMeta.slug);
+  const answerKey = scoreItem.communityAnswerKey;
+  const seconds = scoreItem.durationSeconds || 0;
+  const timeTaken = {
+    min: String(Math.floor(seconds / 60)).padStart(2, '0'),
+    sec: String(seconds % 60).padStart(2, '0'),
+  };
   const scoreLabel = isSpeaking ? 'Speaking' : isWriting ? 'Writing' : isSpokenSummary ? 'Listening' : 'Score';
   const scoreLabels = scoreItem.scoredSkills?.map((key) => scoringSkillNames[key]) ??
     (isWrittenSummary ? ['Writing', 'Reading'] : [scoreLabel]);
@@ -215,7 +216,7 @@ export function buildModalPayload(taskMeta, activeQuestion, scoreItem) {
       title: taskMeta.title,
       skill: taskMeta.skill,
       buttonLabel: taskMeta.hasDropdownBlanks || taskMeta.hasDragDropBlanks || isMcq || taskMeta.slug === REORDER_TASK ? 'Score' : 'AI Score',
-      modalType: isSpeaking ? 'speaking' : hasWrittenResponse ? 'writing' : isMcq ? 'choice' : isWriteFromDictationTask(taskMeta.skill, taskMeta.slug) ? 'dictation' : 'objective',
+      modalType: isSpeaking ? 'speaking' : hasWrittenResponse ? 'writing' : isMcq ? 'choice' : isDictation ? 'dictation' : 'objective',
       scoreLabels,
     },
     row: {
@@ -226,18 +227,25 @@ export function buildModalPayload(taskMeta, activeQuestion, scoreItem) {
       duration: scoreItem.durationLabel || '00:00',
       durationSeconds: scoreItem.durationSeconds || 0,
       questionText,
+      ...(scoreItem.communityResponsePrivate && {
+        scoreCards: scoreItem.communityScoreCards,
+        timeTaken: scoreItem.mcqDurationSeconds == null ? null : timeTaken,
+        communityResponsePrivate: true,
+      }),
       ...(isMcq && {
         choiceReview: {
           ...scoreItem.mcqReview,
           questionText: scoreItem.mcqReview?.questionText ?? questionText,
           stem: scoreItem.mcqReview ? scoreItem.mcqReview.stem : activeQuestion.modelAnswer?.stem,
           options: scoreItem.mcqReview?.options ?? activeQuestion.modelAnswer?.mcqOptions ?? [],
+          correctIds: scoreItem.mcqReview?.correctIds ?? answerKey?.correctIds ??
+            activeQuestion.modelAnswer?.mcqOptions?.filter(option => option.correct).map(option => option.id),
           durationSeconds: scoreItem.mcqDurationSeconds,
         },
         scoreCards: [{
           label: taskMeta.skill === 'reading' ? 'Reading' : 'Listening',
-          score: scoreItem.mcqReview?.score ?? scoreItem.score,
-          max: scoreItem.mcqReview?.max ?? 90,
+          score: scoreItem.mcqReview?.score ?? scoreItem.communityScoreCards?.[0]?.score ?? scoreItem.score,
+          max: scoreItem.mcqReview?.max ?? scoreItem.communityScoreCards?.[0]?.max ?? 90,
         }],
       }),
       ...(blankReview && {
@@ -253,10 +261,7 @@ export function buildModalPayload(taskMeta, activeQuestion, scoreItem) {
           word: r.selected || 'Unanswered',
           correct: r.correct ?? (r.selected === r.answer),
         })),
-        timeTaken: {
-          min: String(Math.floor(scoreItem.durationSeconds / 60)).padStart(2, '0'),
-          sec: String(scoreItem.durationSeconds % 60).padStart(2, '0'),
-        },
+        timeTaken,
       }),
       ...(hiwReview && {
         questionSegments: hiwReview.questionSegments,
@@ -264,22 +269,16 @@ export function buildModalPayload(taskMeta, activeQuestion, scoreItem) {
         scoreCards: hiwReview.scoreCards,
         correctList: hiwReview.correctList,
         userList: hiwReview.userList,
-        timeTaken: {
-          min: String(Math.floor((scoreItem.durationSeconds || 0) / 60)).padStart(2, '0'),
-          sec: String((scoreItem.durationSeconds || 0) % 60).padStart(2, '0'),
-        },
+        timeTaken,
       }),
+      ...(isDictation && { correctSentence: dictationReview?.correctSentence ?? answerKey?.correctSentence ?? questionText }),
       ...(dictationReview && {
         scoreCards: dictationReview.scoreCards,
         ...(dictationReview.audioUrl && { questionAudioUrl: dictationReview.audioUrl }),
-        correctSentence: dictationReview.correctSentence,
         userResponseText: dictationReview.userResponseText,
         analyzedTokens: dictationReview.analyzedTokens,
         suggestions: dictationReview.suggestions,
-        timeTaken: {
-          min: String(Math.floor((scoreItem.durationSeconds || 0) / 60)).padStart(2, '0'),
-          sec: String((scoreItem.durationSeconds || 0) % 60).padStart(2, '0'),
-        },
+        timeTaken,
       }),
       ...(reorderReview && {
         promptItems: reorderReview.promptItems,
@@ -287,10 +286,7 @@ export function buildModalPayload(taskMeta, activeQuestion, scoreItem) {
         correctOrder: reorderReview.correctOrder,
         userOrder: reorderReview.userOrder,
         pairStatuses: reorderReview.pairStatuses,
-        timeTaken: {
-          min: String(Math.floor((scoreItem.durationSeconds || 0) / 60)).padStart(2, '0'),
-          sec: String((scoreItem.durationSeconds || 0) % 60).padStart(2, '0'),
-        },
+        timeTaken,
       }),
       ...(hasWrittenResponse && {
         writing: scoreItem.writing,
@@ -339,6 +335,7 @@ export function buildModalPayload(taskMeta, activeQuestion, scoreItem) {
             ]),
       speechTokens: tokens,
       wordStats,
+      ...answerKey,
     },
   };
 }
@@ -426,7 +423,6 @@ export default function BottomCommunityTabs({
 }) {
   const isSpeaking = taskMeta.skill === 'speaking';
   const sharesAnswerScores = taskMeta.slug === REORDER_TASK || taskMeta.hasDragDropBlanks || isListeningTypedBlanks(taskMeta.skill, taskMeta.slug) || isHighlightIncorrectTask(taskMeta.skill, taskMeta.slug) || isWriteFromDictationTask(taskMeta.skill, taskMeta.slug);
-  const hasSharedScores = isSpeaking || sharesAnswerScores;
   const [savingShare, setSavingShare] = useState(false);
   const [likedIds, setLikedIds] = useState([]);
 
@@ -440,10 +436,11 @@ export default function BottomCommunityTabs({
   const [deletingComment, setDeletingComment] = useState(false);
 
   const [shareModalRow, setShareModalRow] = useState(null);
-  const canManageCommunityScore = hasSharedScores && shareModalRow?.evaluationId && shareModalRow.communityScoreState !== 'private';
+  const canManageCommunityScore = shareModalRow?.evaluationId && shareModalRow.communityScoreState !== 'private';
   const canShareResponse = canManageCommunityScore && (isSpeaking
     ? shareModalRow.audioUrl?.startsWith('/api/media/voice/')
-    : Boolean(shareModalRow.reorderReview || shareModalRow.dragDropReview || shareModalRow.typedBlanksReview || shareModalRow.hiwReview || shareModalRow.dictationReview));
+    : Boolean(shareModalRow.writing || shareModalRow.mcqReview || shareModalRow.dropdownReview || shareModalRow.reorderReview ||
+      shareModalRow.dragDropReview || shareModalRow.typedBlanksReview || shareModalRow.hiwReview || shareModalRow.dictationReview));
   const [linkCopied, setLinkCopied] = useState(false);
   const [deleteTargetId, setDeleteTargetId] = useState(null);
   const [pendingCommunityDelete, setPendingCommunityDelete] = useState(null);
@@ -465,7 +462,7 @@ export default function BottomCommunityTabs({
     track, skill: taskMeta.skill, taskSlug: taskMeta.slug, questionId: questionCode, sort: communitySort, tier: communityTier,
   }, page), [track, taskMeta.skill, taskMeta.slug, questionCode, communitySort, communityTier]);
   const forumFeed = usePagedQuestionFeed(activeTab === 'forum' && Boolean(questionCode), loadForum);
-  const scoreFeed = usePagedQuestionFeed(activeTab === 'community-score' && hasSharedScores, loadScores);
+  const scoreFeed = usePagedQuestionFeed(activeTab === 'community-score' && Boolean(questionCode), loadScores);
   const { rows: forumPosts, setRows: setForumPosts } = forumFeed;
   const { rows: communityRows, setRows: setCommunityRows } = scoreFeed;
   const viewAllThread = viewAllTopic && (viewAllTopic.type === 'forum' ? forumPosts : communityRows).find(row => row.id === viewAllTopic.id);
@@ -683,7 +680,7 @@ export default function BottomCommunityTabs({
                           <Headphones className="size-4" />
                         </button>
                       )}
-                      {(!sharesAnswerScores || (hasSharedScores && item.evaluationId && item.communityScoreState !== 'private')) && <button
+                      {(!sharesAnswerScores || (item.evaluationId && item.communityScoreState !== 'private')) && <button
                         type="button"
                         onClick={() => setShareModalRow(item)}
                         aria-label={sharesAnswerScores ? 'Share score with community' : 'Share answer link'}
@@ -1225,7 +1222,7 @@ export default function BottomCommunityTabs({
                 disabled={savingShare}
                 onClick={async () => {
                   const item = myScores.find(row => row.id === deleteTargetId);
-                  if (hasSharedScores && (item?.communityShared || item?.communityScoreState === 'listed') && !await changeSharing(item, false)) return;
+                  if ((item?.communityShared || item?.communityScoreState === 'listed') && !await changeSharing(item, false)) return;
                   onDeleteMyScore(deleteTargetId);
                   setDeleteTargetId(null);
                   notify.deleted('Deleted practice attempt from My Score.');

@@ -62,7 +62,7 @@ export const getCommunityScores = asyncHandler(async (req, res) => {
   }
   await ensureAiEvaluationTables();
   res.setHeader('Cache-Control', 'private, no-store');
-  return sendSuccess(res, await listCommunityScores({ track, taskSlug, questionId, skill, sort, tier, ...page }));
+  return sendSuccess(res, await listCommunityScores({ track, taskSlug, questionId, viewerId: req.user.id, skill, sort, tier, ...page }));
 });
 
 export const updateCommunityScoreSharing = asyncHandler(async (req, res) => {

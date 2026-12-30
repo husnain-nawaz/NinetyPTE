@@ -8,12 +8,15 @@ import { DRAG_DROP_TASK, getDragDropReview } from '../question-bank/dragDropBlan
 import { getTypedBlanksReview, TYPED_BLANKS_TASK } from '../question-bank/typedBlanks.js';
 import { getHiwReview, HIW_TASK } from '../question-bank/highlightIncorrect.js';
 import { getDictationReview, WFD_TASK } from '../question-bank/writeFromDictation.js';
+import { getScoringRule, scoringSkillNames } from '../../shared/scoring/index.js';
+import { isMcqTask } from '../question-bank/mcqOptions.js';
 import { visibleLearningData } from '../learning-data/learningDataPolicy.js';
 import { listBlockedLearningOwners } from '../learning-data/learningDataAccess.js';
 import { communityPageResult } from '../../shared/communityPages.js';
 import { readCommunityScorePage } from './communityScoreList.js';
 import { getOwnedVoiceAssetKey } from '../media/media.model.js';
 import { User } from '../auth/user.entity.js';
+import { accountDisplayName } from '../auth/auth.model.js';
 import { readCommunityReplyPreviews } from '../practice/communityReplies.model.js';
 
 let aiTablesReadyPromise = null;
@@ -155,8 +158,14 @@ const communityReviews = {
   [`listening/${WFD_TASK}`]: ['dictationReview', getDictationReview],
 };
 
-const communityReview = (skill, taskSlug) => communityReviews[`${skill}/${taskSlug}`];
-export const supportsCommunityScore = (skill, taskSlug) => skill === 'speaking' || Boolean(communityReview(skill, taskSlug));
+function communityReview(skill, taskSlug, stats) {
+  const [key, readReview] = communityReviews[`${skill}/${taskSlug}`] ?? [];
+  if (readReview) return [key, readReview(stats)];
+  if (isMcqTask(taskSlug)) return ['mcqReview', stats.mcqReview];
+  if (taskSlug === 'reading-writing-fill-in-the-blanks') return ['dropdownReview', stats.dropdownReview];
+  if (skill === 'writing' || taskSlug === 'summarize-spoken-text') return ['writing', stats.writing];
+  return [];
+}
 
 function communityAttempt(source, id) {
   return source.getRepository('ai_evaluations').createQueryBuilder('e')
@@ -167,20 +176,19 @@ function communityAttempt(source, id) {
 export async function isVisibleCommunityScore(id, blocked) {
   await ensureAiEvaluationTables();
   const source = await getDataSource('aiEval');
-  const row = await communityAttempt(source, id).select(['e.user_id', 'e.skill', 'e.task_slug'])
+  const row = await communityAttempt(source, id).select(['e.id', 'e.user_id', 'e.track', 'e.skill', 'e.task_slug'])
     .andWhere("e.community_score_state = 'listed'").getOne();
-  return Boolean(row && !blocked.includes(Number(row.user_id)) && supportsCommunityScore(row.skill, row.task_slug));
+  return Boolean(row && !blocked.includes(Number(row.user_id)) && getScoringRule(row.track, row.skill, row.task_slug));
 }
 
 export async function setCommunityScoreShared(user, evaluationId, shared, { scoreOnly = false } = {}) {
   const source = await getDataSource('aiEval');
   const attempt = await communityAttempt(source, evaluationId).andWhere('e.user_id = :userId', { userId: user.id }).getOne();
-  const readReview = communityReview(attempt?.skill, attempt?.task_slug)?.[1];
-  if (!attempt || attempt.community_score_state === 'private' || !supportsCommunityScore(attempt.skill, attempt.task_slug)) return false;
+  if (!attempt || attempt.community_score_state === 'private' || !getScoringRule(attempt.track, attempt.skill, attempt.task_slug)) return false;
   if (shared && !scoreOnly) {
     const allowed = attempt.skill === 'speaking'
       ? await getOwnedVoiceAssetKey(attempt.recording_url, Number(user.id))
-      : readReview(parseJsonColumn(attempt.breakdown_json, null));
+      : communityReview(attempt.skill, attempt.task_slug, parseJsonColumn(attempt.breakdown_json, {}) || {})[1];
     if (!allowed) return false;
   }
   return source.transaction(async (manager) => {
@@ -193,37 +201,65 @@ export async function setCommunityScoreShared(user, evaluationId, shared, { scor
   });
 }
 
-function scoreCards(review, skill, overallScore) {
-  const label = skill[0].toUpperCase() + skill.slice(1);
-  const cards = review?.scoreCards ?? [{ label, score: review?.score ?? Math.round(Number(overallScore) || 0), max: review?.max ?? 90 }];
-  return cards.filter(card => ['Speaking', 'Writing', 'Reading', 'Listening'].includes(card?.label) &&
-    Number.isFinite(card.score) && Number.isFinite(card.max) && card.max > 0).map(({ label, score, max }) => ({ label, score, max }));
+function scoreCards(review, skill, overallScore, rule) {
+  const skillLabel = skill[0].toUpperCase() + skill.slice(1);
+  const blankResponses = Array.isArray(review?.responses) ? review.responses : null;
+  const score = review?.score ?? (blankResponses?.length ? blankResponses.filter(({ selected, answer }) => selected === answer).length : Math.round(Number(overallScore) || 0));
+  const max = review?.max ?? (blankResponses?.length || 90);
+  const labels = blankResponses ? rule.skills.map(code => scoringSkillNames[code]) : [skillLabel];
+  const cards = Array.isArray(review?.scoreCards) ? review.scoreCards : labels.map(label => ({ label, score, max }));
+  return cards
+    .filter(card => Object.values(scoringSkillNames).includes(card?.label) && Number.isFinite(card.score) && Number.isFinite(card.max) && card.max > 0)
+    .map(({ label, score, max }) => ({ label, score, max }));
 }
 
-export async function listCommunityScores({ track, taskSlug, questionId, skill = taskSlug === REORDER_TASK ? 'reading' : 'speaking', ...page }) {
-  if (!supportsCommunityScore(skill, taskSlug)) return { items: [], nextOffset: null };
+function publicAnswerKey(key, review) {
+  if (!review) return undefined;
+  if (key === 'dictationReview') return { correctSentence: review.correctSentence };
+  if (key === 'reorderReview') return { promptItems: review.promptItems, correctOrder: review.correctOrder };
+  if (key === 'hiwReview') return { questionSegments: review.questionSegments, correctList: review.correctList };
+  if (key === 'mcqReview') return { correctIds: review.correctIds };
+  if (Array.isArray(review.responses)) return { questionPassage: review.passage, correctList: review.responses.map(({ answer }) => answer) };
+  return undefined;
+}
+
+export async function listCommunityScores({ track, taskSlug, questionId, viewerId, skill, ...page }) {
+  skill ??= ['speaking', 'writing', 'reading', 'listening'].find(candidate => getScoringRule(track, candidate, taskSlug));
+  const rule = getScoringRule(track, skill, taskSlug);
+  if (!rule) return { items: [], nextOffset: null };
   const [source, blocked] = await Promise.all([getDataSource('aiEval'), listBlockedLearningOwners()]);
   const rows = await readCommunityScorePage(source, { ...page, track, skill, taskSlug, questionId, blocked });
   const result = communityPageResult(rows, page);
   if (!result.items.length) return result;
   const auth = await getDataSource('auth');
-  const authors = await auth.getRepository(User).find({ select: { id: true, name: true },
+  const authors = await auth.getRepository(User).find({ select: { id: true, name: true, role: true },
     where: { id: In(result.items.map(row => Number(row.userId))), deletedAt: IsNull() } });
-  const names = new Map(authors.map(({ id, name }) => [id, name]));
-  const [reviewKey, readReview] = communityReview(skill, taskSlug) ?? [];
+  const names = new Map(authors.map(account => [account.id, accountDisplayName(account)]));
   result.items = result.items.flatMap(row => {
     const name = names.get(Number(row.userId));
     if (!name) return [];
     const stats = parseJsonColumn(row.breakdown, {}) || {};
-    const review = readReview?.(stats);
-    const shareResponse = Boolean(row.responseShared && (skill === 'speaking' || review));
-    return [{ id: row.id, author: row.sharedAuthor || name, overallScore: row.overallScore, createdAt: row.createdAt, taskSlug, skill,
-      communitySummary: !shareResponse, communityScoreCards: scoreCards(review, skill, row.overallScore),
+    const [reviewKey, review] = communityReview(skill, taskSlug, stats);
+    const own = Number(viewerId) === Number(row.userId);
+    const shareResponse = Number(row.responseShared) === 1 && Boolean(skill === 'speaking' ? row.recordingUrl : review);
+    const responseVisible = own || shareResponse;
+    const durationSeconds = stats.writing?.durationSeconds ?? stats.durationSeconds;
+    const breakdown = own ? stats : {
+      scoredSkills: rule.skills,
+      durationSeconds: Number.isFinite(durationSeconds) ? durationSeconds : undefined,
+      ...(Number.isFinite(stats.writtenSummary?.readingScore) && { writtenSummary: { readingScore: stats.writtenSummary.readingScore } }),
       ...(shareResponse && (skill === 'speaking' ? {
-        recordingUrl: row.recordingUrl, contentScore: row.contentScore, pronunciationScore: row.pronunciationScore, fluencyScore: row.fluencyScore,
-        breakdown: { waveformBars: stats.waveformBars, durationSeconds: stats.durationSeconds, detectedTranscript: stats.detectedTranscript,
-          speechTokens: stats.speechTokens, wordStats: stats.wordStats },
-      } : { breakdown: { [reviewKey]: review, durationSeconds: stats.durationSeconds } })),
+        detectedTranscript: stats.detectedTranscript, waveformBars: stats.waveformBars, speechTokens: stats.speechTokens,
+        wordStats: stats.wordStats, comparisonMode: stats.comparisonMode,
+      } : { [reviewKey]: review })),
+    };
+    return [{ id: row.id, author: name, overallScore: row.overallScore, createdAt: row.createdAt, track, taskSlug, skill,
+      contentScore: row.contentScore, pronunciationScore: row.pronunciationScore, fluencyScore: row.fluencyScore,
+      grammarScore: row.grammarScore, spellingScore: row.spellingScore, vocabularyScore: row.vocabularyScore,
+      feedbackSummary: own || (shareResponse && reviewKey === 'writing') ? row.feedbackSummary : undefined,
+      recordingUrl: responseVisible ? row.recordingUrl : undefined,
+      communityResponsePrivate: !responseVisible, communityScoreCards: scoreCards(review, skill, row.overallScore, rule),
+      communityAnswerKey: responseVisible ? undefined : publicAnswerKey(reviewKey, review), breakdown,
     }];
   });
   return { ...result, items: await readCommunityReplyPreviews('score', result.items, blocked) };

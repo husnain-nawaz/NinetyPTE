@@ -38,7 +38,6 @@ import {
   getPrivateAiConfig,
   saveAiEvaluation,
   savePrivateAiConfig,
-  supportsCommunityScore,
 } from './aiEvaluation.model.js';
 import { getWrittenSummaryTraits } from '../../shared/writtenSummary.js';
 import { checkResponseForm, getScoreTraits, getScoringRule } from '../../shared/scoring/index.js';
@@ -501,7 +500,7 @@ export async function scoreAndPersistAttempt(user, body = {}, { mockQuestion, st
   }
 
   evaluated.breakdown = { ...evaluated.breakdown, scoredSkills: rule.skills };
-  const listInCommunity = sourceType === 'practice' && Boolean(question) && supportsCommunityScore(skill, taskSlug);
+  const listInCommunity = sourceType === 'practice' && Boolean(question);
 
   const persistAttempt = async (createdAt) => {
     const storedVoice = !savedMockRecordingUrl && skill === 'speaking' && response.audioBase64 ? await saveUserVoiceAttemptFile(user.id, {
