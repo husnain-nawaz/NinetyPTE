@@ -366,7 +366,7 @@ function ChoiceScoreReview({ review, scoreCards, questionAudioUrl, responsePriva
         <TimeTakenCard timeTaken={Number.isFinite(durationSeconds) ? { min, sec } : null} />
         <ChoiceAnswerCard title="Correct Answer" ids={correctIds} correctIds={correctIds}
           optionLabels={optionLabels} emptyText="Answer key unavailable for this attempt." />
-        <ChoiceAnswerCard title="User’s Response" ids={selectedIds} correctIds={correctIds}
+        <ChoiceAnswerCard title="User’s Response" ids={responsePrivate ? undefined : selectedIds} correctIds={correctIds}
           optionLabels={optionLabels} emptyText={responsePrivate ? 'Response is private.' : selectedIds ? 'No options selected.' : 'Selections unavailable for this attempt.'} />
       </div>
     </>
@@ -404,7 +404,7 @@ function ScoreOverview({ labels, scores, enablingSkills }) {
 }
 
 function WritingScoreReview({ scoreLabels, row }) {
-  const writing = row.writing;
+  const writing = row.communityResponsePrivate ? undefined : row.writing;
   const seconds = writing?.durationSeconds;
   const elapsed = seconds != null
     ? `${String(Math.floor(seconds / 60)).padStart(2, '0')}:${String(seconds % 60).padStart(2, '0')}`
@@ -440,7 +440,7 @@ function WritingScoreReview({ scoreLabels, row }) {
       </section>
 
       <CollapsibleTealSection title="Suggestions" defaultOpen>
-        {traitFeedback.length ? (
+        {row.communityResponsePrivate ? <p className="text-sm text-slate-500">Feedback is private.</p> : traitFeedback.length ? (
           <dl className="space-y-2 text-sm">
             {traitFeedback.map(({ label, feedback }) => (
               <div key={label}>
@@ -883,7 +883,7 @@ export default function ScoreAnalysisModal({ taskMeta, row, onClose, children })
                 </div>
 
                 <div className="p-4 space-y-3 text-xs sm:text-[13px]">
-                  {row.communityResponsePrivate ? <p className="text-slate-500">Response is private.</p> : dictationTab === 'analyzed' ? (
+                  {row.communityResponsePrivate ? <p className="text-slate-500">Response is private.</p> : dictationTab === 'your' ? (
                     <p className="text-slate-700">{row.userResponseText}</p>
                   ) : (
                     <>

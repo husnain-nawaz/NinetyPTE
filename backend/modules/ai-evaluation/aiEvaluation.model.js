@@ -238,18 +238,16 @@ export async function listCommunityScores({ track, taskSlug, questionId, viewerI
     const stats = parseJsonColumn(row.breakdown, {}) || {};
     const [reviewKey, review] = communityReview(skill, taskSlug, stats);
     const own = Number(viewerId) === Number(row.userId);
-    const shareResponse = isSpeaking
-      ? author.audioPrivacy !== true
-      : Number(row.responseShared) === 1 && Boolean(review);
-    const responseVisible = own || shareResponse;
-    const recordingVisible = responseVisible && (own || !isSpeaking ||
+    const responseVisible = own || (author.audioPrivacy !== true &&
+      (isSpeaking || (Number(row.responseShared) === 1 && Boolean(review))));
+    const recordingVisible = own || (isSpeaking && responseVisible &&
       Boolean(await getOwnedVoiceAssetKey(row.recordingUrl, author.id, { forCommunity: true })));
     const durationSeconds = stats.writing?.durationSeconds ?? stats.durationSeconds;
     const breakdown = own ? stats : {
       scoredSkills: rule.skills,
       durationSeconds: Number.isFinite(durationSeconds) ? durationSeconds : undefined,
       ...(Number.isFinite(stats.writtenSummary?.readingScore) && { writtenSummary: { readingScore: stats.writtenSummary.readingScore } }),
-      ...(shareResponse && (isSpeaking ? {
+      ...(responseVisible && (isSpeaking ? {
         detectedTranscript: stats.detectedTranscript, waveformBars: stats.waveformBars, speechTokens: stats.speechTokens,
         wordStats: stats.wordStats, comparisonMode: stats.comparisonMode,
       } : { [reviewKey]: review })),
@@ -257,7 +255,7 @@ export async function listCommunityScores({ track, taskSlug, questionId, viewerI
     return { id: row.id, author: accountDisplayName(author), overallScore: row.overallScore, createdAt: row.createdAt, track, taskSlug, skill,
       contentScore: row.contentScore, pronunciationScore: row.pronunciationScore, fluencyScore: row.fluencyScore,
       grammarScore: row.grammarScore, spellingScore: row.spellingScore, vocabularyScore: row.vocabularyScore,
-      feedbackSummary: own || (shareResponse && (isSpeaking || reviewKey === 'writing')) ? row.feedbackSummary : undefined,
+      feedbackSummary: responseVisible && (own || isSpeaking || reviewKey === 'writing') ? row.feedbackSummary : undefined,
       recordingUrl: recordingVisible ? row.recordingUrl : undefined,
       communityResponsePrivate: !responseVisible, communityScoreCards: scoreCards(review, skill, row.overallScore, rule),
       communityAnswerKey: responseVisible ? undefined : publicAnswerKey(reviewKey, review), breakdown,

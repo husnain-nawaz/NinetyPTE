@@ -1,6 +1,6 @@
 import { lazy, Suspense, useEffect } from 'react';
 import { BrowserRouter, Routes, Route, Navigate, useLocation } from 'react-router-dom';
-import { isAuthRoutePath, monitorAuthSession, restoreOrVerifySession, saveCommunityAudioPrivacy } from './utils/auth';
+import { isAuthRoutePath, monitorAuthSession, restoreOrVerifySession, saveCommunityResponsePrivacy } from './utils/auth';
 import { readBrowserProfilePreferences } from './utils/browserProfilePreferences';
 import { useStoredAuthUser } from './hooks/useStoredAuthUser';
 import { ACCOUNT_RESTRICTED_PATH } from '../../backend/shared/accountAccess.js';
@@ -1095,7 +1095,7 @@ export default function App({ initialTheme }) {
     const { audioPrivacy } = readBrowserProfilePreferences(user);
     if (typeof audioPrivacy !== 'boolean') return;
     const request = new AbortController();
-    saveCommunityAudioPrivacy(audioPrivacy, { initializeOnly: true, signal: request.signal }).catch(() => {});
+    saveCommunityResponsePrivacy(audioPrivacy, { initializeOnly: true, signal: request.signal }).catch(() => {});
     return () => request.abort();
   }, [user]);
 

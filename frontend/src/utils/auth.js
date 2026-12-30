@@ -292,7 +292,7 @@ export async function verifyDashboardSession(userId, signal) {
   return Boolean(result.ok && authenticated && user?.id === userId && hasDashboardAccess(user));
 }
 
-export async function saveCommunityAudioPrivacy(audioPrivacy, { initializeOnly = false, signal } = {}) {
+export async function saveCommunityResponsePrivacy(audioPrivacy, { initializeOnly = false, signal } = {}) {
   const session = getStoredUser();
   const timeout = AbortSignal.timeout(10_000);
   const result = await apiFetchJson('/api/auth/me/audio-privacy', {

@@ -10,13 +10,13 @@ import {
   LayoutGrid,
   Mail,
   MessageCircle,
-  Mic,
   PenLine,
+  Shield,
   Sparkles,
   TrendingUp,
   Video,
 } from 'lucide-react';
-import { getStoredUser, saveCommunityAudioPrivacy } from '../../../frontend/src/utils/auth';
+import { getStoredUser, saveCommunityResponsePrivacy } from '../../../frontend/src/utils/auth';
 import { useStoredAuthUser } from '../../../frontend/src/hooks/useStoredAuthUser';
 import { readBrowserProfilePreferences, saveBrowserProfilePreferences } from '../../../frontend/src/utils/browserProfilePreferences';
 import { Shimmer } from '../../../frontend/src/components/common/LoadingSkeleton';
@@ -403,20 +403,20 @@ export function ProfilePaymentHistorySection({ newOrderId }) {
 
 export function ProfileSettingsSection() {
   const user = useStoredAuthUser();
-  const audioPrivacy = (user?.audioPrivacy ?? readBrowserProfilePreferences(user).audioPrivacy) === true;
-  const [savingAudioPrivacy, setSavingAudioPrivacy] = useState(false);
-  const [audioPrivacyError, setAudioPrivacyError] = useState('');
+  const responsePrivacy = (user?.audioPrivacy ?? readBrowserProfilePreferences(user).audioPrivacy) === true;
+  const [savingResponsePrivacy, setSavingResponsePrivacy] = useState(false);
+  const [responsePrivacyError, setResponsePrivacyError] = useState('');
   const [displayDifficulty, setDisplayDifficulty] = useState(() => loadSavedPrefs().displayDifficulty ?? true);
 
-  async function toggleAudioPrivacy() {
-    setAudioPrivacyError('');
-    setSavingAudioPrivacy(true);
+  async function toggleResponsePrivacy() {
+    setResponsePrivacyError('');
+    setSavingResponsePrivacy(true);
     try {
-      await saveCommunityAudioPrivacy(!audioPrivacy);
+      await saveCommunityResponsePrivacy(!responsePrivacy);
     } catch {
-      setAudioPrivacyError('Could not save audio privacy. Try again.');
+      setResponsePrivacyError('Could not save response privacy. Try again.');
     } finally {
-      setSavingAudioPrivacy(false);
+      setSavingResponsePrivacy(false);
     }
   }
 
@@ -424,14 +424,14 @@ export function ProfileSettingsSection() {
     <section className="bg-white rounded-2xl border border-slate-200/80 p-5 sm:p-7 shadow-2xs space-y-4">
       <h2 className="text-base font-extrabold text-slate-800">Settings</h2>
       <TogglePreferenceRow
-        Icon={Mic}
-        label="Audio Privacy Control"
-        description="Off by default. Turn on to hide your speaking recordings, transcripts, and AI feedback from other learners in Community Score."
-        enabled={audioPrivacy}
-        disabled={!user?.id || savingAudioPrivacy}
-        onToggle={toggleAudioPrivacy}
+        Icon={Shield}
+        label="Community Response Privacy"
+        description="Turn on to hide your responses and feedback across all practice modules in Community Score, including recordings, text, blanks, and selected options. Listed scores stay visible."
+        enabled={responsePrivacy}
+        disabled={!user?.id || savingResponsePrivacy}
+        onToggle={toggleResponsePrivacy}
       />
-      {audioPrivacyError && <p role="alert" className="text-sm text-rose-700">{audioPrivacyError}</p>}
+      {responsePrivacyError && <p role="alert" className="text-sm text-rose-700">{responsePrivacyError}</p>}
       <TogglePreferenceRow
         Icon={BarChart2}
         label="Display Difficult Level (Practice Questions)"

@@ -255,7 +255,7 @@ export const saveCommunityAudioPrivacy = asyncHandler(async (req, res) => {
   res.set('Cache-Control', 'private, no-store');
   const { audioPrivacy, initializeOnly = false } = req.body ?? {};
   if (typeof audioPrivacy !== 'boolean' || typeof initializeOnly !== 'boolean') {
-    return sendError(res, 'Choose a valid audio privacy setting.', 400);
+    return sendError(res, 'Choose a valid response privacy setting.', 400);
   }
   const user = await updateCommunityAudioPrivacy(req.user, audioPrivacy, initializeOnly);
   if (!user) return sendError(res, 'Your session has changed. Please sign in again.', 401);

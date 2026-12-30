@@ -17,6 +17,7 @@ import {
   X,
 } from 'lucide-react';
 import { getStoredUser } from '../../frontend/src/utils/auth';
+import { useStoredAuthUser } from '../../frontend/src/hooks/useStoredAuthUser';
 import { scoringSkillNames } from '../../backend/shared/scoring/index.js';
 import { isMcqTask } from '../../backend/modules/question-bank/mcqOptions.js';
 import { REORDER_TASK } from '../../backend/modules/question-bank/reorderParagraphs.js';
@@ -422,6 +423,7 @@ export default function BottomCommunityTabs({
   onToggleLikeScore,
 }) {
   const isSpeaking = taskMeta.skill === 'speaking';
+  const responsePrivacy = useStoredAuthUser()?.audioPrivacy === true;
   const sharesAnswerScores = taskMeta.slug === REORDER_TASK || taskMeta.hasDragDropBlanks || isListeningTypedBlanks(taskMeta.skill, taskMeta.slug) || isHighlightIncorrectTask(taskMeta.skill, taskMeta.slug) || isWriteFromDictationTask(taskMeta.skill, taskMeta.slug);
   const [savingShare, setSavingShare] = useState(false);
   const [likedIds, setLikedIds] = useState([]);
@@ -437,7 +439,7 @@ export default function BottomCommunityTabs({
 
   const [shareModalRow, setShareModalRow] = useState(null);
   const canManageCommunityScore = shareModalRow?.evaluationId && shareModalRow.communityScoreState !== 'private';
-  const canShareResponse = canManageCommunityScore && !isSpeaking && Boolean(shareModalRow.writing || shareModalRow.mcqReview ||
+  const canShareResponse = canManageCommunityScore && !responsePrivacy && !isSpeaking && Boolean(shareModalRow.writing || shareModalRow.mcqReview ||
     shareModalRow.dropdownReview || shareModalRow.reorderReview || shareModalRow.dragDropReview || shareModalRow.typedBlanksReview ||
     shareModalRow.hiwReview || shareModalRow.dictationReview);
   const showAnswerLink = !isSpeaking && !sharesAnswerScores;
@@ -1156,10 +1158,17 @@ export default function BottomCommunityTabs({
             </div>
             <h3 className="text-xl font-extrabold text-slate-900">{showAnswerLink ? 'Answer Link Generated' : 'Community Score'}</h3>
             <p className="text-xs sm:text-sm font-semibold text-slate-700 max-w-sm mx-auto leading-relaxed">
-              {isSpeaking ? 'Audio Privacy Control in Profile Settings determines who can see your speaking response and AI feedback in Community Score.' : canManageCommunityScore
-                ? 'Community Score shows your display name and score for listed attempts. You can choose to share your answer details too.'
-                : 'By sharing this, you are allowing others to access this score report with all your recorded responses.'}
+              {canManageCommunityScore
+                ? 'Community Score shows your display name and score for listed attempts.'
+                : 'You can review your full response and feedback in My Score.'}
             </p>
+            {canManageCommunityScore && <p className="text-xs sm:text-sm text-slate-600 max-w-sm mx-auto">
+              {responsePrivacy
+                ? 'Community Response Privacy is on. Your responses and feedback are private across all practice modules.'
+                : isSpeaking
+                  ? 'Your speaking response and feedback are visible on listed attempts. You can hide them with Community Response Privacy in Profile Settings.'
+                  : 'You can share your answer details with Community Score. Community Response Privacy in Profile Settings lets you hide shared answers across all practice modules.'}
+            </p>}
             {showAnswerLink && <p className="text-xs text-slate-600 break-all px-2">
               {`https://ninetypte.com/v1/shared-user-score/${taskMeta.skill}/1/${shareModalRow.shareToken}`}
             </p>}
