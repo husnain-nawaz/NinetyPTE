@@ -8,6 +8,7 @@ import {
   History,
   LogOut,
   Settings,
+  Ticket,
   Trash2,
   User,
 } from 'lucide-react';
@@ -17,6 +18,7 @@ const SIDEBAR_ITEMS = [
   { id: 'notification', label: 'Notification', to: '/v1/profile/notification', Icon: Bell },
   { id: 'plan-info', label: 'Plan Information', to: '/v1/profile/plan-info', Icon: ClipboardList },
   { id: 'payment-history', label: 'Payment History', to: '/v1/profile/payment-history', Icon: History },
+  { id: 'vouchers', label: 'My Vouchers', to: '/v1/profile/vouchers', Icon: Ticket },
   { id: 'share-and-earn', label: 'Share and Earn', to: '/v1/profile/share-and-earn', Icon: Gift },
   { id: 'settings', label: 'Settings', to: '/v1/profile/settings', Icon: Settings },
   { id: 'reset', label: 'Reset Learning History', to: '/v1/profile/reset', Icon: FilePenLine },

@@ -42,7 +42,8 @@ export async function stageProfileRestart(connection, user) {
 }
 
 const profileDataTables = {
-  billing: ['user_subscriptions', 'payment_transactions', 'exam_voucher_orders', 'payment_confirmations', 'referral_rewards'],
+  billing: ['user_subscriptions', 'payment_transactions', 'exam_voucher_orders', 'payment_confirmations', 'referral_rewards',
+    'mock_vouchers', 'voucher_notifications'],
   cms: ['job_application_updates', 'job_application_recycle_bin', 'job_resumes'],
   notify: ['user_notifications', 'support_tickets'],
 };

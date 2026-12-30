@@ -43,7 +43,8 @@ paymentsRouter.post('/admin/payments/:id/confirm', requireDashboardPermission('p
   const result = await confirmPaymentOrder(id, req.user.id, req.body || {});
   if (!result.alreadyConfirmed) writeAdminAuditLog({ adminUserId: req.user.id, action: 'confirm_payment_order',
     targetType: 'payment_transactions', targetKey: String(id), ipAddress: req.ip,
-    details: { subscriptionId: result.subscriptionId, rewardDays: result.rewardDays } }).catch(() => {});
+    details: { subscriptionId: result.subscriptionId, rewardDays: result.rewardDays,
+      voucherOrderId: result.voucherOrderId, mockVoucherCount: result.mockVoucherCount } }).catch(() => {});
   return sendSuccess(res, result, 'Payment confirmed');
 }));
 

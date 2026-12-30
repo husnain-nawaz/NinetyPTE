@@ -4,7 +4,7 @@ import { ensureSupportTables } from '../support/supportAccess.js';
 
 const batchSize = 200;
 const ownedRecords = {
-  billing: ['mock_pack_unlocks', 'exam_voucher_orders', 'payment_transactions', 'user_subscriptions',
+  billing: ['mock_pack_unlocks', 'mock_vouchers', 'voucher_notifications', 'exam_voucher_orders', 'payment_transactions', 'user_subscriptions',
     'payment_confirmations', 'referral_rewards', 'billing_account_locks'],
   cms: ['job_application_updates', 'job_application_recycle_bin', 'job_applications'],
   notify: ['user_notifications', 'support_tickets'],

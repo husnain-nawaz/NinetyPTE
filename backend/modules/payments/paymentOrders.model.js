@@ -3,7 +3,9 @@ import { IsNull } from 'typeorm';
 import { getDataSource } from '../../config/database.js';
 import { readCommerceRecordId } from '../../shared/commerceRecords.js';
 import { parseJsonColumn, serializeJsonParam } from '../../shared/jsonUtils.js';
-import { checkoutAmounts, CHECKOUT_PRICES_PKR } from '../../shared/subscriptionCheckout.js';
+import { checkoutAmounts } from '../../shared/subscriptionCheckout.js';
+import { checkoutPrice } from '../../shared/checkoutProducts.js';
+import { PEARSON_VOUCHER_PRODUCTS } from '../vouchers/voucherTypes.js';
 import { couponError, getDiscountSource, normalizeDiscountCode, validatePromoCoupon } from '../discounts/discounts.model.js';
 import { discountStatus } from '../discounts/discountStatus.js';
 import { readSystemDiscountOffer } from '../discounts/systemDiscountOffers.model.js';
@@ -14,7 +16,11 @@ export async function createPaymentOrder(account, payload, { countryCode } = {})
   const code = payload.discountCode == null ? null : normalizeDiscountCode(payload.discountCode);
   const offerId = readCommerceRecordId(payload.offerId);
   const promotionId = payload.promotionId ?? null;
-  if (typeof planCode !== 'string' || !Object.hasOwn(CHECKOUT_PRICES_PKR, planCode)) throw couponError('Choose a valid checkout plan.');
+  const price = typeof planCode === 'string' ? checkoutPrice(planCode) : null;
+  if (price === null) throw couponError('Choose a valid checkout plan.');
+  if (Object.hasOwn(PEARSON_VOUCHER_PRODUCTS, planCode) && (payload.discountCode != null || payload.offerId != null)) {
+    throw couponError('Pearson voucher pricing already includes the exam savings.');
+  }
   if (payload.currency != null && payload.currency !== 'PKR') throw couponError('This checkout uses PKR.');
   if (payload.discountCode != null && !code) throw couponError('Enter a valid discount code.');
   if (payload.offerId != null && (!offerId || code)) throw couponError('Choose one offer or discount code for this order.');
@@ -45,7 +51,7 @@ export async function createPaymentOrder(account, payload, { countryCode } = {})
   const offer = offerId ? await readSystemDiscountOffer(account, offerId, { ...selection, planCode }) : null;
   const coupon = offer?.coupon ?? (code ? await validatePromoCoupon(code, account, selection) : null);
   const promotion = offer?.promotion ?? coupon?.promotion;
-  const { amount, amountSaved } = checkoutAmounts(CHECKOUT_PRICES_PKR[planCode], coupon?.discount_type, coupon?.discount_value);
+  const { amount, amountSaved } = checkoutAmounts(price, coupon?.discount_type, coupon?.discount_value);
   if (payload.quotedAmount != null && payload.quotedAmount !== amount) {
     throw couponError('The price has changed. Reopen checkout to review the current total.', 409);
   }

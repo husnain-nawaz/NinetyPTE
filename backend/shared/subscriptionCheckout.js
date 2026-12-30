@@ -9,6 +9,8 @@ export const CHECKOUT_PRICES_PKR = Object.freeze({
   'mock-5': 2495,
 });
 
+export const MOCK_PACK_SIZES = Object.freeze({ 'mock-1': 1, 'mock-3': 3, 'mock-5': 5 });
+
 export function checkoutAmounts(price, discountType, discountValue) {
   const subtotal = Math.round(price * 100);
   const value = Math.round(Number(discountValue || 0) * 100);

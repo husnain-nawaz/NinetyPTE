@@ -3,10 +3,10 @@ import { jobRequest } from '../../frontend/src/jobs/jobApplicationApi';
 import pollJobData from '../../frontend/src/jobs/pollJobData';
 import { notify } from '../../frontend/src/notifications';
 
-const endpoint = '/api/notifications/job-applications';
 const dateFormat = new Intl.DateTimeFormat('en-GB', { dateStyle: 'long' });
 
-export default function useRecruitmentNotifications(userId) {
+export default function useStudentNotificationInbox(userId, category) {
+  const endpoint = `/api/notifications/${category}`;
   const [inbox, setInbox] = useState(null);
   const [revision, setRevision] = useState(0);
   const refresh = useCallback(() => setRevision((count) => count + 1), []);
@@ -18,7 +18,7 @@ export default function useRecruitmentNotifications(userId) {
       if (Array.isArray(items)) setInbox({ userId, items });
       else finishWithoutItems();
     }, { refreshMs: 30_000, onError: finishWithoutItems });
-  }, [userId, revision]);
+  }, [endpoint, userId, revision]);
 
   useEffect(() => {
     if (userId == null) return;
@@ -48,7 +48,7 @@ export default function useRecruitmentNotifications(userId) {
   }
 
   const notifications = inbox && inbox.userId === userId ? inbox.items.map((item) => ({
-    ...item, id: `job-update-${item.id}`, recruitmentId: item.id,
+    ...item, id: `${category}-${item.id}`, inboxId: item.id,
     avatarInitials: 'NP', kind: 'system', date: dateFormat.format(new Date(item.createdAt)),
   })) : [];
   return { notifications, pending: userId != null && inbox?.userId !== userId, refresh, update };

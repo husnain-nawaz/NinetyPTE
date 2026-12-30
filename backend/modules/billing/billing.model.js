@@ -5,6 +5,7 @@ import { parseJsonColumn, serializeJsonParam } from '../../shared/jsonUtils.js';
 import { findDirectoryAccount } from '../auth/auth.model.js';
 import { readAccountOrders } from '../payments/paymentHistory.model.js';
 import { getPremiumBillingSource, readPremiumAccounts } from './premiumAccess.model.js';
+import { checkoutProductName } from '../../shared/checkoutProducts.js';
 
 /**
  * Ensures subscription plans, active user memberships, transactions, and exam vouchers exist in `u340392193_npte_billing`.
@@ -60,6 +61,6 @@ export async function getDashboardMembership(user) {
 export async function readStudentPayments(userId) {
   const source = await getPremiumBillingSource();
   const orders = await readAccountOrders(source, [userId], { limit: 50 });
-  return orders.map(({ id, planName, amount, currency, status, orderedAt, paidAt, receiptReference }) =>
-    ({ id, planName, amount, currency, status, orderedAt, paidAt, receiptReference }));
+  return orders.map(({ id, planName, planCode, amount, currency, status, orderedAt, paidAt, receiptReference }) =>
+    ({ id, planName: planName === planCode ? checkoutProductName(planCode) : planName, amount, currency, status, orderedAt, paidAt, receiptReference }));
 }

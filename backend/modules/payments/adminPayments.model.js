@@ -6,6 +6,7 @@ import { scalarFields } from '../../database/parameters.js';
 import { ensureTables } from '../../database/schema.js';
 import { readCommerceRecordId } from '../../shared/commerceRecords.js';
 import { parseJsonColumn } from '../../shared/jsonUtils.js';
+import { checkoutProductName } from '../../shared/checkoutProducts.js';
 import { User } from '../auth/user.entity.js';
 
 const statuses = new Set(['pending', 'paid', 'failed', 'refunded']);
@@ -99,6 +100,7 @@ async function addCustomers(payments) {
   }]));
   return payments.map(({ createdAtEpoch, ...payment }) => ({
     ...payment,
+    planName: payment.planName || checkoutProductName(payment.planCode),
     createdAt: createdAtEpoch == null ? null : new Date(Number(createdAtEpoch) * 1000).toISOString(),
     customer: customers.get(Number(payment.userId)) || null,
   }));

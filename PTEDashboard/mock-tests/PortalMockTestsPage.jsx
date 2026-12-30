@@ -594,6 +594,10 @@ export default function PortalMockTestsPage({
             {accessError && <p role="status" className="text-xs text-rose-700 dark:text-rose-300">
               Could not check mock access. <button type="button" className="underline" onClick={() => refreshCatalog((value) => value + 1)}>Retry</button>
             </p>}
+            {access && !hasFullMockAccess && <div className={`flex flex-wrap items-center gap-x-4 gap-y-1 text-sm ${mockCatalogInk}`}>
+              <span>{access.credits} available mock {access.credits === 1 ? 'voucher' : 'vouchers'}</span>
+              <Link className="inline-flex min-h-11 items-center font-bold underline underline-offset-2" to="/v1/profile/vouchers?type=mock">My Vouchers</Link>
+            </div>}
             {filteredCustom.length > 0 && <section aria-labelledby="custom-mock-heading" className="space-y-2.5">
               <h2 id="custom-mock-heading" className={`text-base font-extrabold sm:text-lg ${mockCatalogInk}`}>CYO Mock Tests</h2>
               <div className={`${catalogList} border-s-[3px] border-s-theme-primary`}>{filteredCustom.map(renderMockCard)}</div>

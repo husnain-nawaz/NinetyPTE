@@ -125,7 +125,7 @@ export const HELP_DESK_FAQS = {
     },
     {
       q: 'How can I purchase the mock test?',
-      a: 'Mock tests are included with every NinetyPTE Premium plan rather than sold individually. Visit the Buy Subscription page to choose a 10, 30, 60, or 90-day plan or redeem an access voucher.',
+      a: 'Mock tests are included with NinetyPTE Premium plans. You can also buy a pack of 1, 3, or 5 mock tests from the Buy page. After payment confirmation, your account gets one voucher per test in My Vouchers.',
     },
   ],
   Subscription: [
@@ -141,7 +141,7 @@ export const HELP_DESK_FAQS = {
     },
     {
       q: 'How do I make the payment?',
-      a: 'Click Buy in the top portal navigation bar, select your preferred plan duration, and complete checkout securely using your card or redeem a valid NinetyPTE voucher code.',
+      a: 'Click Buy in the portal navigation bar, select a plan or mock pack, and create your order. Use your order number to complete payment with support.',
     },
     {
       q: 'What happens after my Premium access expires?',

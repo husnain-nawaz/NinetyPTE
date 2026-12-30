@@ -3,7 +3,7 @@ import { fetchWithServiceRetry } from '../../../frontend/src/utils/fetchWithServ
 
 export async function subscriptionRequest(path, data, signal) {
   const token = getAuthToken();
-  const readOnly = path === '/api/promo/coupons/validate' || path === '/api/promo/coupons/offers/available';
+  const readOnly = data === undefined || path === '/api/promo/coupons/validate' || path === '/api/promo/coupons/offers/available';
   const response = await fetchWithServiceRetry(path, {
     method: data === undefined ? 'GET' : 'POST',
     credentials: 'include',

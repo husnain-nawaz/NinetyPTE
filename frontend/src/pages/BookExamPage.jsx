@@ -1,5 +1,8 @@
 import { useState } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import { Link, useNavigate, useSearchParams } from 'react-router-dom';
+import { useStoredAuthUser } from '../hooks/useStoredAuthUser';
+import { PEARSON_VOUCHER_PRICE, PEARSON_VOUCHER_PRODUCTS, PEARSON_VOUCHER_SAVINGS } from '../../../backend/modules/vouchers/voucherTypes.js';
+import PearsonVoucherCheckout from './PearsonVoucherCheckout';
 import { 
   Check, 
   ChevronRight, 
@@ -27,6 +30,27 @@ import {
 
 export default function BookExamPage() {
   const navigate = useNavigate();
+  const user = useStoredAuthUser();
+  const [params, setParams] = useSearchParams();
+  const selectedProduct = params.get('voucher');
+  const checkoutOpen = Object.hasOwn(PEARSON_VOUCHER_PRODUCTS, selectedProduct);
+  const number = (value) => value.toLocaleString('en-PK');
+  const shownPrice = `PKR ${number(PEARSON_VOUCHER_PRICE)}`;
+  const shownOriginalPrice = `PKR ${number(PEARSON_VOUCHER_PRICE + PEARSON_VOUCHER_SAVINGS)}`;
+  const shownSavings = `PKR ${number(PEARSON_VOUCHER_SAVINGS)} (9%) OFF`;
+
+  function openCheckout(key) {
+    const selection = new URLSearchParams(params);
+    selection.set('voucher', `pearson-${key}`);
+    if (!user) navigate('/login', { state: { from: { pathname: '/book-exam', search: `?${selection}` } } });
+    else setParams(selection, { preventScrollReset: true });
+  }
+
+  function closeCheckout() {
+    const selection = new URLSearchParams(params);
+    selection.delete('voucher');
+    setParams(selection, { replace: true, preventScrollReset: true });
+  }
   const [selectedExamTab, setSelectedExamTab] = useState('academic'); // 'academic' | 'core' | 'ukvi'
   const [openFaq, setOpenFaq] = useState(0);
 
@@ -46,9 +70,9 @@ export default function BookExamPage() {
       name: 'PTE Academic',
       tag: 'PTE ACADEMIC VOUCHER CODE',
       subtext: 'For international study and eligible migration/work pathways',
-      actualPrice: 'PKR 76,000',
-      discountedPrice: 'PKR 68,900',
-      savings: 'PKR 7,100 (9%) OFF',
+      actualPrice: shownOriginalPrice,
+      discountedPrice: shownPrice,
+      savings: shownSavings,
       validity: '11 Mos Valid',
       btnText: 'Get PTE Academic Voucher',
       icon: <GraduationCap className="w-5 h-5 text-cyan-500" />
@@ -57,9 +81,9 @@ export default function BookExamPage() {
       name: 'PTE Core',
       tag: 'PTE CORE VOUCHER CODE',
       subtext: 'For Canadian PR, citizenship and eligible immigration pathways',
-      actualPrice: 'PKR 76,000',
-      discountedPrice: 'PKR 68,900',
-      savings: 'PKR 7,100 (9%) OFF',
+      actualPrice: shownOriginalPrice,
+      discountedPrice: shownPrice,
+      savings: shownSavings,
       validity: '11 Mos Valid',
       btnText: 'Get PTE Core Voucher',
       icon: <Briefcase className="w-5 h-5 text-cyan-500" />
@@ -68,9 +92,9 @@ export default function BookExamPage() {
       name: 'PTE Academic UKVI',
       tag: 'PTE ACADEMIC UKVI VOUCHER CODE',
       subtext: 'For eligible UK work and study visa applications requiring a SELT',
-      actualPrice: 'PKR 76,000',
-      discountedPrice: 'PKR 68,900',
-      savings: 'PKR 7,100 (9%) OFF',
+      actualPrice: shownOriginalPrice,
+      discountedPrice: shownPrice,
+      savings: shownSavings,
       validity: '11 Mos Valid',
       btnText: 'Get PTE Academic UKVI Voucher',
       icon: <Shield className="w-5 h-5 text-cyan-500" />
@@ -82,7 +106,7 @@ export default function BookExamPage() {
   const faqs = [
     {
       q: 'How can I buy a PTE voucher in Pakistan?',
-      a: 'You can purchase an authentic Pearson-authorized PTE voucher directly on NinetyPTE. Simply choose your exam type (Academic, UKVI, or Core), make a secure payment via bank transfer, card, JazzCash or EasyPaisa, and your redemption voucher code is delivered instantly to your email.'
+      a: 'Choose your exam type, create a payment order, and contact support with your order number to complete payment. We’ll notify you in the Student Portal when your code is ready in My Vouchers.'
     },
     {
       q: 'What is the PTE exam booking price in Pakistan?',
@@ -106,7 +130,7 @@ export default function BookExamPage() {
     },
     {
       q: 'How do I complete my PTE exam booking through NinetyPTE?',
-      a: '1. Purchase your voucher here. 2. Receive the voucher code by email. 3. Visit pearsonpte.com, choose your date & test center. 4. Enter the voucher code on the payment page to complete your booking.'
+      a: '1. Purchase your voucher here. 2. Open My Vouchers in your NinetyPTE account when you receive the issue notification. 3. Choose your date and test centre on Pearson’s booking site. 4. Enter the code at Pearson checkout.'
     }
   ];
 
@@ -121,6 +145,7 @@ export default function BookExamPage() {
 
   return (
     <div className="min-h-screen bg-white text-slate-800 font-sans relative">
+      {checkoutOpen && user && <PearsonVoucherCheckout key={selectedProduct} planCode={selectedProduct} onClose={closeCheckout} />}
       
       {/* ========================================================================= */}
       {/* 1. HERO SECTION (Page 1)                                                  */}
@@ -276,7 +301,7 @@ export default function BookExamPage() {
                 </div>
 
                 {/* Buy Button */}
-                <button className="w-full py-3 rounded-full bg-slate-900 hover:bg-cyan-600 text-white font-extrabold text-xs shadow-md transition flex items-center justify-center gap-1.5">
+                <button type="button" onClick={() => openCheckout(selectedExamTab)} className="w-full py-3 rounded-full bg-slate-900 hover:bg-cyan-600 text-white font-extrabold text-xs shadow-md transition flex items-center justify-center gap-1.5">
                   <span>{activeVoucher.btnText}</span>
                   <ArrowRight className="w-4 h-4" />
                 </button>
@@ -401,7 +426,7 @@ export default function BookExamPage() {
                 </div>
               </div>
 
-              <button className="w-full py-3 rounded-full bg-slate-900 hover:bg-cyan-600 text-white font-extrabold text-xs shadow-md transition flex items-center justify-center gap-1.5">
+              <button type="button" onClick={() => openCheckout(key)} className="w-full py-3 rounded-full bg-slate-900 hover:bg-cyan-600 text-white font-extrabold text-xs shadow-md transition flex items-center justify-center gap-1.5">
                 <span>{item.btnText}</span>
                 <ArrowRight className="w-4 h-4" />
               </button>
@@ -544,7 +569,7 @@ export default function BookExamPage() {
             How to Purchase and Use Your <span className="text-cyan-500">PTE Voucher in Pakistan</span>
           </h2>
           <p className="text-slate-600 text-xs sm:text-sm">
-            Get started by selecting your PTE test, purchasing the right voucher, and receiving your redemption code by email. Apply the code during your exam booking and unlock 7 days of FREE NinetyPTE practice.
+            Select your PTE test, complete payment, and find your issued code in My Vouchers. Apply the code during exam booking and unlock 7 days of free NinetyPTE practice.
           </p>
         </div>
 
@@ -565,7 +590,7 @@ export default function BookExamPage() {
               <span className="text-xs font-black uppercase text-slate-400">Step 2</span>
               <h3 className="text-base font-extrabold mt-1 mb-2">Get Your Voucher Code</h3>
               <p className="text-xs text-slate-300 leading-relaxed">
-                Once your purchase is confirmed, check your registered email for your unique voucher code and instructions on how to use it.
+                We’ll notify you in the Student Portal when your voucher has been issued. Open My Vouchers to find your code and booking instructions.
               </p>
             </div>
             <div className="text-right text-3xl opacity-30 font-black">02</div>
@@ -632,7 +657,7 @@ export default function BookExamPage() {
               <span className="text-2xl font-black text-cyan-500">02</span>
               <h3 className="font-extrabold text-slate-900 text-sm">Quick Email Confirmation</h3>
               <p className="text-xs text-slate-600 leading-relaxed">
-                Get your voucher code and redemption instructions by email after your purchase is confirmed, so you can proceed with your exam booking.
+                Get your voucher code and redemption instructions in My Vouchers once staff has issued it.
               </p>
             </div>
 

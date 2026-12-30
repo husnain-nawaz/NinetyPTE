@@ -1,6 +1,7 @@
 import { getDataSource } from '../../config/database.js';
 import { ensureTables } from '../../database/schema.js';
 import { calculatePremiumAccess } from '../../shared/referralRewards.js';
+import { checkoutProductName } from '../../shared/checkoutProducts.js';
 
 let ready;
 
@@ -21,7 +22,8 @@ export function readSubscriptionTerms(manager, userIds) {
       c.payment_id AS paymentId, c.amount AS amountPaid, c.currency, c.confirmed_at AS paidAt
     FROM user_subscriptions s LEFT JOIN subscription_plans p ON p.plan_code = s.plan_code
     LEFT JOIN payment_confirmations c ON c.subscription_id = s.id
-    WHERE s.user_id IN (${userIds.map(() => '?').join(', ')}) ORDER BY s.starts_at DESC, s.id DESC`, userIds);
+    WHERE s.user_id IN (${userIds.map(() => '?').join(', ')}) ORDER BY s.starts_at DESC, s.id DESC`, userIds)
+    .then((rows) => rows.map((term) => ({ ...term, planName: term.planName === term.planCode ? checkoutProductName(term.planCode) : term.planName })));
 }
 
 function readRewardRows(manager, userIds) {

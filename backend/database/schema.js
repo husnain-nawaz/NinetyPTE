@@ -71,7 +71,7 @@ const addedColumns = {
   community_answers: ['category'],
   promo_coupons: ['trashed_at', 'starts_at', 'max_uses_per_user', 'audience', 'new_user_days', 'eligible_user_ids', 'is_draft', 'system_key'],
   discount_redemptions: ['audience', 'welcome_user_id', 'offer_id'],
-  exam_voucher_orders: ['trashed_at'],
+  exam_voucher_orders: ['trashed_at', 'payment_id', 'issued_at', 'issued_by', 'expires_on', 'staff_note'],
   payment_transactions: ['trashed_at', 'checkout_key', 'discount_coupon_id', 'discount_code', 'discount_saved', 'discount_offer_id'],
   payment_confirmations: ['discount_coupon_id', 'discount_account_key', 'welcome_discount_account_key'],
   user_subscriptions: [],
@@ -125,7 +125,7 @@ export async function ensureTables(dbKey, names) {
           if (error.code !== 'ER_DUP_FIELDNAME') throw error;
         }
       }
-      if (name === 'users' || name === 'payment_confirmations') {
+      if (name === 'users' || name === 'payment_confirmations' || name === 'exam_voucher_orders') {
         for (const index of table.indices) {
           if (existing.indices.some(({ name }) => name === index.name)) continue;
           try {

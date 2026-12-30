@@ -675,6 +675,7 @@ export default function PortalBuySubscriptionPage({ syncCoreMode = false }) {
           {checkoutOrder ? (
             <p role="status" className="rounded-lg bg-emerald-50 border border-emerald-200 px-3.5 py-2 text-xs font-semibold text-emerald-700">
               Order #{checkoutOrder.transactionId} is saved. <Link className="underline" to={contactPath}>Contact support</Link> to complete payment.
+              {selectedPlan.id.startsWith('mock-') && <> Your vouchers will appear in <Link to="/v1/profile/vouchers?type=mock" className="underline">My Vouchers</Link> after confirmation.</>}
             </p>
           ) : (
             <>

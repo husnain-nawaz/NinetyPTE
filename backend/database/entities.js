@@ -17,7 +17,7 @@ import { Questions, QuestionBankTags, QuestionRecycleBin } from '../modules/ques
 import { DashboardRole, DashboardRoleAssignment } from '../modules/roles/roles.entities.js';
 import { SupportAgent, SupportCase, SupportCaseCollaborator, SupportCaseEvent, SupportDailyTotal, SupportQuota } from '../modules/support/support.entities.js';
 import { UiControls, AdminAnnouncements } from '../modules/ui-control/uiControl.entities.js';
-import { ExamVoucherOrders } from '../modules/vouchers/vouchers.entities.js';
+import { ExamVoucherOrders, ExamVoucherStock, MockVouchers, VoucherNotifications } from '../modules/vouchers/vouchers.entities.js';
 import { LearningDataResets, LearningRecoveryReferrals, LearningRecoveryDecisions } from '../modules/learning-data/learningData.entities.js';
 
 export const entitiesByDatabase = {
@@ -27,7 +27,7 @@ export const entitiesByDatabase = {
   auth: [User, UserProfiles, PasswordResets, UserModerationEvents, DashboardRole, DashboardRoleAssignment,
     SupportAgent, SupportCase, SupportCaseCollaborator, SupportCaseEvent, SupportDailyTotal, SupportQuota,
     LearningDataResets, LearningRecoveryReferrals, LearningRecoveryDecisions],
-  billing: [SubscriptionPlans, UserSubscriptions, PaymentTransactions, ExamVoucherOrders, MockPackUnlocks,
+  billing: [SubscriptionPlans, UserSubscriptions, PaymentTransactions, ExamVoucherOrders, ExamVoucherStock, MockPackUnlocks, MockVouchers, VoucherNotifications,
     BillingAccountLocks, PaymentConfirmations, ReferralRewards],
   cms: [BlogPosts, JobApplicationRecycleBin, JobApplications, JobApplicationUpdates, JobBoardSetup, JobListingHistory, JobListings, JobResumes, PuckPageRecycleBin, PuckPages, SeoRedirectSettings, StudyToolsItems, StrategyVideos],
   logs: [AdminAuditLogs, AuthSecurityLogs, ApiWebhookLogs],

@@ -9,6 +9,7 @@ import {
   History,
   Info,
   Settings,
+  Ticket,
   Trash2,
   User,
 } from 'lucide-react';
@@ -27,12 +28,14 @@ import ProfileSidebar from './ProfileSidebar';
 import ProfileResetSection from './ProfileResetSection';
 import ProfileDeleteSection from './ProfileDeleteSection';
 import ShareAndEarnSection from './ShareAndEarnSection';
+import ProfileVouchersSection from './ProfileVouchersSection';
 
 const PROFILE_META = {
   'my-profile': { title: 'Profile Details', Icon: User },
   notification: { title: 'Notification', Icon: Bell },
   'plan-info': { title: 'Plan Information', Icon: ClipboardList },
   'payment-history': { title: 'Payment History', Icon: History },
+  vouchers: { title: 'My Vouchers', Icon: Ticket },
   'share-and-earn': { title: 'Share and Earn', Icon: Gift, showInfo: true, showGuide: true },
   settings: { title: 'Settings', Icon: Settings },
   reset: { title: 'Reset Learning History', Icon: FilePenLine },
@@ -44,6 +47,7 @@ const SECTION_COMPONENTS = {
   notification: ProfileNotificationSection,
   'plan-info': ProfilePlanInfoSection,
   'payment-history': ProfilePaymentHistorySection,
+  vouchers: ProfileVouchersSection,
   'share-and-earn': ShareAndEarnSection,
   settings: ProfileSettingsSection,
   reset: ProfileResetSection,

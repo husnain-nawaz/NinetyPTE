@@ -1,49 +1,28 @@
-import { ensureTables } from '../../database/schema.js';
+import { accountKeyFromNumber } from '../../shared/accountNumber.js';
 import { hasMockCatalogPermission } from '../../shared/dashboardPermissions.js';
 import { withDashboardPermissions } from '../roles/roles.model.js';
-import { getPremiumBillingSource, readPremiumAccounts } from '../billing/premiumAccess.model.js';
+import { readPremiumAccounts } from '../billing/premiumAccess.model.js';
+import { lockDiscountAccount } from '../discounts/discountUsage.model.js';
+import { getMockVoucherSource, readUsableMockVouchers, redeemMockVoucher } from '../vouchers/mockVouchers.model.js';
 
-const packSizes = { 'mock-1': 1, 'mock-3': 3, 'mock-5': 5 };
-let billingReady;
-
-async function billingSource() {
-  billingReady ??= ensureTables('billing', ['mock_pack_unlocks']).catch((error) => {
-    billingReady = undefined;
-    throw error;
-  });
-  await billingReady;
-  return getPremiumBillingSource();
-}
-
-async function readAccess(manager, userId, lockPacks = false) {
-  const subscription = Boolean((await readPremiumAccounts([userId], manager)).get(Number(userId)).subscription);
-  if (subscription) return { subscription, credits: 0, unlockedCodes: [] };
-
-  const payments = manager.getRepository('payment_transactions').createQueryBuilder('p')
-    .where("p.user_id = :userId AND p.status = 'paid' AND p.trashed_at IS NULL AND p.plan_code IN (:...packs)", { userId, packs: Object.keys(packSizes) })
-    .orderBy('p.id', 'ASC').select('p.plan_code', 'planCode');
-  if (lockPacks) payments.setLock('pessimistic_write');
-  const purchased = (await payments.getRawMany()).reduce((total, { planCode }) => total + packSizes[planCode], 0);
-  if (!purchased) return { subscription, credits: 0, unlockedCodes: [] };
-
-  const unlocks = manager.getRepository('mock_pack_unlocks').createQueryBuilder('u')
-    .where('u.user_id = :userId', { userId }).orderBy('u.id', 'ASC').select('u.blueprint_code', 'code');
-  // Locking reads see the latest unlocks after waiting on another start by this account.
-  if (lockPacks) unlocks.setLock('pessimistic_write');
-  const unlockedCodes = (await unlocks.getRawMany()).slice(0, purchased).map(({ code }) => code);
-  return { subscription, credits: purchased - unlockedCodes.length, unlockedCodes };
-}
-
-const required = () => Object.assign(new Error('A paid plan or an available mock pack credit is required.'), { statusCode: 403 });
+const required = () => Object.assign(new Error('A paid plan or an available mock test voucher is required.'), { statusCode: 403 });
 
 async function hasStaffMockAccess(user) {
   return hasMockCatalogPermission(await withDashboardPermissions(user), 'view');
 }
 
+async function hasSubscription(manager, userId) {
+  return Boolean((await readPremiumAccounts([userId], manager)).get(Number(userId)).subscription);
+}
+
 export async function getMockAccess(user) {
   if (await hasStaffMockAccess(user)) return { staffAccess: true, subscription: false, credits: 0, unlockedCodes: [] };
-  const source = await billingSource();
-  return readAccess(source.manager, user.id);
+  const source = await getMockVoucherSource();
+  const subscription = await hasSubscription(source.manager, user.id);
+  if (subscription) return { subscription, credits: 0, unlockedCodes: [] };
+  const vouchers = await readUsableMockVouchers(source.manager, user.id);
+  const unlockedCodes = [...new Set(vouchers.map(({ blueprint_code }) => blueprint_code).filter(Boolean))];
+  return { subscription, credits: vouchers.filter(({ blueprint_code }) => !blueprint_code).length, unlockedCodes };
 }
 
 export async function assertOpenedMockAccess(user, code) {
@@ -53,13 +32,15 @@ export async function assertOpenedMockAccess(user, code) {
 
 export async function withMockStartAccess(user, code, start) {
   if (await hasStaffMockAccess(user)) return start();
-  const userId = user.id;
-  const source = await billingSource();
-  return source.transaction(async (manager) => {
-    const { subscription, credits, unlockedCodes } = await readAccess(manager, userId, true);
-    if (subscription || unlockedCodes.includes(code)) return start();
-    if (!credits) throw required();
-    await manager.getRepository('mock_pack_unlocks').insert({ user_id: userId, blueprint_code: code });
+  const source = await getMockVoucherSource();
+  return source.transaction('READ COMMITTED', async (manager) => {
+    await lockDiscountAccount(manager, accountKeyFromNumber(user.accountNumber) ?? user.id);
+    if (await hasSubscription(manager, user.id)) return start();
+    const vouchers = await readUsableMockVouchers(manager, user.id, true);
+    if (vouchers.some(({ blueprint_code }) => blueprint_code === code)) return start();
+    const available = vouchers.find(({ blueprint_code }) => !blueprint_code);
+    if (!available) throw required();
+    await redeemMockVoucher(manager, user.id, available.id, code);
     return start();
   });
 }

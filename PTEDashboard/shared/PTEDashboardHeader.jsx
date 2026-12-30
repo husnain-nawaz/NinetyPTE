@@ -33,7 +33,7 @@ import LogoutConfirmModal from './profile/LogoutConfirmModal';
 import NotificationsDrawer from './NotificationsDrawer';
 import { INITIAL_NOTIFICATIONS } from './notificationsData';
 import { isPortalHomePath, usePortal } from './portalContext';
-import useRecruitmentNotifications from './useRecruitmentNotifications';
+import useStudentNotificationInbox from './useStudentNotificationInbox';
 import useStudentLiveData from './analytics/useStudentLiveData';
 import { readDashboardSubscription } from './home/dashboardHomeApi';
 
@@ -70,8 +70,12 @@ export default function PTEDashboardHeader({ homeAccount }) {
   const [notifOpen, setNotifOpen] = useState(false);
   const notificationsDrawerId = useId();
   const [notifications, setNotifications] = useState(INITIAL_NOTIFICATIONS);
-  const recruitmentInbox = useRecruitmentNotifications(currentUser?.id);
-  const allNotifications = [...recruitmentInbox.notifications, ...notifications];
+  const recruitmentInbox = useStudentNotificationInbox(currentUser?.id, 'job-applications');
+  const voucherInbox = useStudentNotificationInbox(currentUser?.id, 'vouchers');
+  const inboxes = [recruitmentInbox, voucherInbox];
+  const inboxPending = inboxes.some((inbox) => inbox.pending);
+  const inboxItems = inboxes.flatMap((inbox) => inbox.notifications.map((item) => ({ ...item, update: inbox.update })));
+  const allNotifications = [...inboxItems.sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt)), ...notifications];
 
   useEffect(() => {
     if (!canAccessApexPanel(currentUser)) return;
@@ -99,33 +103,34 @@ export default function PTEDashboardHeader({ homeAccount }) {
 
   function openNotifications() {
     setNotifOpen(true);
-    if (!recruitmentInbox.pending) recruitmentInbox.refresh();
+    for (const inbox of inboxes) if (!inbox.pending) inbox.refresh();
   }
 
   async function deleteNotification(id) {
-    const item = recruitmentInbox.notifications.find((notification) => notification.id === id);
-    if (item) return recruitmentInbox.update('dismiss', item.recruitmentId);
+    const item = inboxItems.find((notification) => notification.id === id);
+    if (item) return item.update('dismiss', item.inboxId);
     setNotifications((previous) => previous.filter((notification) => notification.id !== id));
     return true;
   }
 
   async function deleteAllNotifications() {
-    if (recruitmentInbox.notifications.length && !await recruitmentInbox.update('dismiss')) return false;
+    const updated = await Promise.all(inboxes.filter((inbox) => inbox.notifications.length).map((inbox) => inbox.update('dismiss')));
+    if (updated.some((success) => !success)) return false;
     setNotifications([]);
     return true;
   }
 
   function markNotificationRead(id) {
-    const item = recruitmentInbox.notifications.find((notification) => notification.id === id);
+    const item = inboxItems.find((notification) => notification.id === id);
     if (item) {
-      if (item.unread) void recruitmentInbox.update('read', item.recruitmentId);
+      if (item.unread) void item.update('read', item.inboxId);
       return;
     }
     setNotifications((previous) => previous.map((notification) => notification.id === id ? { ...notification, unread: false } : notification));
   }
 
   function readAllNotifications() {
-    if (recruitmentInbox.notifications.some((item) => item.unread)) void recruitmentInbox.update('read');
+    for (const inbox of inboxes) if (inbox.notifications.some((item) => item.unread)) void inbox.update('read');
     setNotifications((previous) => previous.map((item) => ({ ...item, unread: false })));
   }
   const isCoreMode = portalMode === 'core';
@@ -324,7 +329,7 @@ export default function PTEDashboardHeader({ homeAccount }) {
                 {unreadCount > 0 && (
                   <span className="absolute right-1.5 top-1.5 h-2 w-2 rounded-full bg-rose-500 ring-2 ring-white dark:ring-[#0d0f12]" />
                 )}
-                {isHomeRoute && unreadCount === 0 && recruitmentInbox.pending && (
+                {isHomeRoute && unreadCount === 0 && inboxPending && (
                   <Shimmer className="absolute right-1.5 top-1.5 size-2 rounded-full ring-2 ring-white dark:ring-[#0d0f12]" />
                 )}
               </button>
@@ -674,7 +679,7 @@ export default function PTEDashboardHeader({ homeAccount }) {
         isOpen={notifOpen}
         onClose={() => setNotifOpen(false)}
         notifications={allNotifications}
-        pending={isHomeRoute && recruitmentInbox.pending}
+        pending={inboxPending}
         onDeleteOne={deleteNotification}
         onDeleteAll={deleteAllNotifications}
         onMarkOneRead={markNotificationRead}

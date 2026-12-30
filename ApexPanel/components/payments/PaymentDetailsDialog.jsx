@@ -117,6 +117,8 @@ export default function PaymentDetailsDialog({ transaction, canConfirm, onConfir
         )}
         {confirmation?.result && <p role="status" className="text-sm font-semibold text-emerald-700 dark:text-emerald-300">
           Payment confirmed.{confirmation.result.rewardDays > 0 && ` ${confirmation.result.rewardDays} Premium days credited to the referrer.`}
+          {confirmation.result.voucherOrderId && ` Pearson voucher request #${confirmation.result.voucherOrderId} is ready to issue.`}
+          {confirmation.result.mockVoucherCount > 0 && ` ${confirmation.result.mockVoucherCount} mock ${confirmation.result.mockVoucherCount === 1 ? 'voucher' : 'vouchers'} allocated.`}
         </p>}
         {eligible && !confirmation?.result && (verifying ? <form onSubmit={submitConfirmation}
           className="space-y-3 rounded-xl border border-slate-200 p-4 dark:border-zinc-800">

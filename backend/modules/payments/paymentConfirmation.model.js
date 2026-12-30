@@ -1,11 +1,16 @@
 import { getDataSource } from '../../config/database.js';
 import { readWithSchemaRecovery, ensureTables } from '../../database/schema.js';
 import { DAY_MS, REFERRAL_PLAN_DAYS, nextSubscriptionStart } from '../../shared/referralRewards.js';
-import { CHECKOUT_PRICES_PKR } from '../../shared/subscriptionCheckout.js';
+import { MOCK_PACK_SIZES } from '../../shared/subscriptionCheckout.js';
+import { checkoutPrice } from '../../shared/checkoutProducts.js';
 import { parseJsonColumn } from '../../shared/jsonUtils.js';
 import { getPremiumBillingSource, readSubscriptionTerms } from '../billing/premiumAccess.model.js';
 import { assertUnusedDiscount, getDiscountSource, hasPriorPlanPurchase } from '../discounts/discounts.model.js';
 import { lockDiscountAccount, readDiscountAccountScope } from '../discounts/discountUsage.model.js';
+import { allocateMockVouchers, getMockVoucherSource } from '../vouchers/mockVouchers.model.js';
+import { createPaidPearsonRequest, ensurePearsonVoucherTables } from '../vouchers/vouchers.model.js';
+import { PEARSON_PRACTICE_DAYS, PEARSON_PRACTICE_PLAN, PEARSON_VOUCHER_PRODUCTS } from '../vouchers/voucherTypes.js';
+import { ensureVoucherNotifications } from '../vouchers/voucherNotifications.model.js';
 
 const eligiblePlans = Object.keys(REFERRAL_PLAN_DAYS);
 const error = (message, statusCode = 400) => Object.assign(new Error(message), { statusCode });
@@ -31,6 +36,13 @@ export async function confirmPaymentOrder(id, actorId, { receiptReference, amoun
   const buyer = await readBuyer(snapshot.user_id);
   if (!buyer) throw error('The customer account is unavailable.', 409);
   const scope = await readDiscountAccountScope(buyer);
+  const pearson = Object.hasOwn(PEARSON_VOUCHER_PRODUCTS, snapshot.plan_code);
+  const mock = Object.hasOwn(MOCK_PACK_SIZES, snapshot.plan_code);
+  if (pearson) await ensurePearsonVoucherTables();
+  if (mock) {
+    await getMockVoucherSource();
+    await ensureVoucherNotifications();
+  }
 
   try {
     return await source.transaction('READ COMMITTED', async (manager) => {
@@ -44,9 +56,11 @@ export async function confirmPaymentOrder(id, actorId, { receiptReference, amoun
       const existing = await confirmations.findOneBy({ payment_id: id });
       if (existing && payment.status === 'paid') {
         const reward = await rewards.findOneBy({ payment_id: id });
-        return { paymentId: id, status: 'paid', subscriptionId: existing.subscription_id, rewardDays: reward?.days ?? 0, alreadyConfirmed: true };
+        const request = pearson ? await manager.getRepository('exam_voucher_orders').findOneBy({ payment_id: id }) : null;
+        return { paymentId: id, status: 'paid', subscriptionId: existing.subscription_id, rewardDays: reward?.days ?? 0,
+          voucherOrderId: request?.id ?? null, mockVoucherCount: mock ? MOCK_PACK_SIZES[payment.plan_code] : 0, alreadyConfirmed: true };
       }
-      if (payment.status !== 'pending' || payment.provider !== 'local' || !Object.hasOwn(CHECKOUT_PRICES_PKR, payment.plan_code)) {
+      if (payment.status !== 'pending' || payment.provider !== 'local' || checkoutPrice(payment.plan_code) === null) {
         throw error('Only pending local checkout orders can be confirmed here.', 409);
       }
       const amount = cents(payment.amount);
@@ -74,6 +88,8 @@ export async function confirmPaymentOrder(id, actorId, { receiptReference, amoun
       }
       let subscriptionId = null;
       let rewardDays = 0;
+      let voucherOrderId = null;
+      let mockVoucherCount = 0;
       const planCode = payment.plan_code;
       if (Object.hasOwn(REFERRAL_PLAN_DAYS, planCode)) {
         const plan = await manager.getRepository('subscription_plans').findOneBy({ plan_code: planCode });
@@ -97,11 +113,21 @@ export async function confirmPaymentOrder(id, actorId, { receiptReference, amoun
         }
       }
 
+      if (pearson) {
+        voucherOrderId = await createPaidPearsonRequest(manager, payment);
+        const duration = PEARSON_PRACTICE_DAYS * DAY_MS;
+        const start = nextSubscriptionStart(await readSubscriptionTerms(manager, [buyer.id]), Math.floor(now / 1000) * 1000, duration);
+        const term = await manager.getRepository('user_subscriptions').insert({ user_id: buyer.id, plan_code: PEARSON_PRACTICE_PLAN,
+          status: 'active', starts_at: new Date(start), expires_at: new Date(start + duration) });
+        subscriptionId = term.identifiers[0].id;
+      }
+      if (mock) mockVoucherCount = await allocateMockVouchers(manager, { userId: buyer.id, planCode, paymentId: id, actorId });
+
       await confirmations.insert({ payment_id: id, user_id: buyer.id, subscription_id: subscriptionId,
         plan_code: planCode, amount: payment.amount, currency: payment.currency, receipt_reference: amount > 0 ? receipt : null,
         confirmed_by: actorId, confirmed_at: new Date(now), ...redeemedDiscount });
       await payments.update(id, { status: 'paid', ...(amount > 0 && { provider_ref: receipt }) });
-      return { paymentId: id, status: 'paid', subscriptionId, rewardDays, alreadyConfirmed: false };
+      return { paymentId: id, status: 'paid', subscriptionId, rewardDays, voucherOrderId, mockVoucherCount, alreadyConfirmed: false };
     });
   } catch (failure) {
     if ((failure.driverError?.code ?? failure.code) === 'ER_DUP_ENTRY') {

@@ -1,10 +1,15 @@
+import { useEffect, useId, useState } from 'react';
 import { Ticket } from 'lucide-react';
 import { accountKeyFromNumber, formatAccountNumber } from '../../../backend/shared/accountNumber.js';
-import { EXAM_VOUCHER_TYPES } from '../../../backend/modules/vouchers/voucherTypes';
-import { MAX_COMMERCE_INTEGER } from '../../../backend/shared/commerceRecords';
+import { EXAM_VOUCHER_TYPES } from '../../../backend/modules/vouchers/voucherTypes.js';
+import { MOCK_PACK_SIZES } from '../../../backend/shared/subscriptionCheckout.js';
+import { checkoutProductName } from '../../../backend/shared/checkoutProducts.js';
+import { MAX_COMMERCE_INTEGER } from '../../../backend/shared/commerceRecords.js';
 import { countryOptions } from '../../../frontend/src/utils/countryRegions';
+import { Shimmer } from '../../../frontend/src/components/common/LoadingSkeleton';
 import CommerceRecordEditor from '../commerce/CommerceRecordEditor';
 import { fieldClass, labelClass } from '../commerce/recordDisplay';
+import { fetchPearsonStock } from './voucherApi';
 
 function initialDraft(record) {
   return {
@@ -12,85 +17,161 @@ function initialDraft(record) {
     examType: record?.exam_type ?? EXAM_VOUCHER_TYPES[0],
     countryCode: record?.country_code ?? 'PK',
     discountPkr: record?.discount_pkr ?? 0,
-    voucherCode: '',
+    voucherCode: '', stockId: '', expiresOn: record?.expires_on?.slice(0, 10) ?? '',
+    staffNote: record?.staff_note ?? '', status: record?.status ?? 'pending', supplierReference: '',
   };
 }
 
+function ExamFields({ draft, update, fixed }) {
+  return <>
+    <label className={labelClass}>Exam
+      <select className={fieldClass} disabled={fixed} value={draft.examType} onChange={(event) => update('examType', event.target.value)}>
+        {[...new Set([draft.examType, ...EXAM_VOUCHER_TYPES])].map((type) => <option key={type} value={type}>{type}</option>)}
+      </select>
+    </label>
+    <label className={labelClass}>Country
+      <select className={fieldClass} disabled={fixed} value={draft.countryCode} onChange={(event) => update('countryCode', event.target.value)}>
+        {!countryOptions.some(({ id }) => id === draft.countryCode) && <option value={draft.countryCode}>{draft.countryCode}</option>}
+        {countryOptions.map(({ id, name }) => <option key={id} value={id}>{name}</option>)}
+      </select>
+    </label>
+  </>;
+}
+
+function AccountField({ draft, update, record }) {
+  return <label className={labelClass}>Student account number
+    <input className={fieldClass} inputMode="numeric" maxLength={13} required={!record} readOnly={Boolean(record)}
+      value={draft.accountNumber} onChange={(event) => update('accountNumber', event.target.value)} />
+  </label>;
+}
+
+function CodeField({ draft, update, required }) {
+  return <label className={labelClass}>Supplier-issued code
+    <input className={fieldClass} maxLength={80} autoComplete="off" spellCheck={false} required={required}
+      disabled={Boolean(draft.stockId)} value={draft.voucherCode} onChange={(event) => update('voucherCode', event.target.value)} />
+  </label>;
+}
+
+function ExpiryField({ draft, update }) {
+  return <label className={labelClass}>Supplier expiry date
+    <input className={fieldClass} type="date" disabled={Boolean(draft.stockId)} value={draft.expiresOn} onChange={(event) => update('expiresOn', event.target.value)} />
+  </label>;
+}
+
+function InventoryField({ draft, update }) {
+  const listId = useId();
+  const [stock, setStock] = useState(null);
+  const { examType, countryCode } = draft;
+  useEffect(() => {
+    const controller = new AbortController();
+    fetchPearsonStock({ available: true, examType, countryCode, pageSize: 50, signal: controller.signal }).then(({ items }) => {
+      if (!controller.signal.aborted) setStock({ examType, countryCode, items });
+    }).catch(() => { if (!controller.signal.aborted) setStock({ examType, countryCode, items: [] }); });
+    return () => controller.abort();
+  }, [examType, countryCode]);
+  const matches = stock?.examType === examType && stock.countryCode === countryCode ? stock.items : null;
+  return <label className={labelClass}>Inventory ID
+    <input className={fieldClass} inputMode="numeric" list={listId} disabled={Boolean(draft.voucherCode)}
+      value={draft.stockId} onChange={(event) => update('stockId', event.target.value)} />
+    <datalist id={listId}>{matches?.map((item) => <option key={item.id} value={item.id} label={`${item.code}${item.expires_on ? ` · ${item.expires_on}` : ''}`} />)}</datalist>
+    <span className="mt-1 flex min-h-4 items-center font-normal text-slate-600 dark:text-zinc-400">
+      {matches ? 'Choose a matching inventory ID or enter a code below.' : <Shimmer className="h-3 w-40" />}
+    </span>
+  </label>;
+}
+
 function VoucherFields({ draft, update, record }) {
-  return (
-    <>
-      <div className="grid gap-4 sm:grid-cols-2">
-        <label className={labelClass}>
-          Account number
-          <input className={fieldClass} inputMode="numeric" maxLength={13} required={!record} readOnly={Boolean(record)} value={draft.accountNumber} onChange={(event) => update('accountNumber', event.target.value)} />
-        </label>
-        <label className={labelClass}>
-          Exam
-          <select className={fieldClass} value={draft.examType} onChange={(event) => update('examType', event.target.value)}>
-            {!EXAM_VOUCHER_TYPES.includes(draft.examType) && <option value={draft.examType}>{draft.examType}</option>}
-            {EXAM_VOUCHER_TYPES.map((type) => <option key={type} value={type}>{type}</option>)}
-          </select>
-        </label>
-        <label className={labelClass}>
-          Country
-          <select className={fieldClass} value={draft.countryCode} onChange={(event) => update('countryCode', event.target.value)}>
-            {!countryOptions.some(({ id }) => id === draft.countryCode) && <option value={draft.countryCode}>{draft.countryCode}</option>}
-            {countryOptions.map(({ id, name }) => <option key={id} value={id}>{name}</option>)}
-          </select>
-        </label>
-        <label className={labelClass}>
-          Savings in PKR
-          <input className={fieldClass} type="number" min="0" max={MAX_COMMERCE_INTEGER} step="1" required value={draft.discountPkr} onChange={(event) => update('discountPkr', event.target.value)} />
-        </label>
-      </div>
-      {record?.status !== 'issued' && (
-        <label className={labelClass}>
-          Supplier-issued voucher code
-          <input className={fieldClass} maxLength={80} autoComplete="off" spellCheck={false} required={!record} value={draft.voucherCode} onChange={(event) => update('voucherCode', event.target.value)} />
-          <span className="mt-1.5 block font-normal text-slate-600 dark:text-zinc-400">
-            {record ? 'Add the supplied code to mark this order issued.' : 'Enter the code supplied for this exam and user.'}
-          </span>
-        </label>
-      )}
-    </>
-  );
+  const fixed = Boolean(record?.paymentId || record?.voucher_code);
+  return <>
+    {record?.customer && <p className="text-sm break-words">{record.customer.name} · {record.customer.email}</p>}
+    <div className="grid gap-4 sm:grid-cols-2">
+      <AccountField draft={draft} update={update} record={record} />
+      <ExamFields draft={draft} update={update} fixed={fixed} />
+      <label className={labelClass}>Savings in PKR
+        <input className={fieldClass} type="number" min="0" max={MAX_COMMERCE_INTEGER} step="1" readOnly={fixed} required
+          value={draft.discountPkr} onChange={(event) => update('discountPkr', event.target.value)} />
+      </label>
+    </div>
+    {draft.status === 'pending' && <>
+      <InventoryField draft={draft} update={update} />
+      <CodeField draft={draft} update={update} />
+    </>}
+    <ExpiryField draft={draft} update={update} />
+    {record && <label className={labelClass}>Status
+      <select className={`${fieldClass} capitalize`} value={draft.status} onChange={(event) => update('status', event.target.value)}>
+        <option value={record.status}>{record.status}</option>
+        {record.status === 'pending' && <option value="cancelled">Cancelled</option>}
+        {record.status === 'issued' && <option value="used">Used</option>}
+      </select>
+    </label>}
+    <label className={labelClass}>Staff note
+      <textarea className={fieldClass} rows={3} maxLength={500} value={draft.staffNote} onChange={(event) => update('staffNote', event.target.value)} />
+    </label>
+  </>;
 }
 
 function prepareSave(draft, record) {
   if (!record && !accountKeyFromNumber(draft.accountNumber)) return { error: 'Enter a valid 12-digit account number.' };
+  const issuing = draft.status === 'pending' && Boolean(draft.voucherCode.trim() || draft.stockId.trim());
+  if (!record && !issuing) return { error: 'Choose a stock voucher or enter the supplier-issued code.' };
   const fields = {
-    examType: draft.examType,
-    countryCode: draft.countryCode,
-    discountPkr: Number(draft.discountPkr),
-    voucherCode: draft.voucherCode.trim(),
+    examType: draft.examType, countryCode: draft.countryCode, discountPkr: Number(draft.discountPkr), expiresOn: draft.expiresOn,
+    staffNote: draft.staffNote, status: draft.status,
+    ...(issuing && { voucherCode: draft.voucherCode.trim(), stockId: draft.stockId.trim() }),
     ...(!record && { accountNumber: draft.accountNumber.trim() }),
   };
-  if (fields.voucherCode) {
-    return {
-      fields,
-      prompt: {
-        title: 'Issue voucher?',
-        description: draft.accountNumber ? `This will issue the voucher for account ${formatAccountNumber(draft.accountNumber.trim().replace(/^#/, ''))}.` : 'This will issue the voucher for this order.',
-        confirmLabel: 'Issue voucher',
-        icon: Ticket,
-      },
-    };
-  }
-  if (!record) return { error: 'Enter the voucher code supplied for this exam.' };
+  if (issuing) return { fields, prompt: { title: 'Issue Pearson voucher?',
+    description: `This will issue the code to account ${draft.accountNumber} and notify the student.`, confirmLabel: 'Issue voucher', icon: Ticket } };
+  if (draft.status !== record.status) return { fields, prompt: { title: `Mark voucher ${draft.status}?`,
+    description: `This will mark Pearson order #${record.id} as ${draft.status}.`, confirmLabel: 'Update status', icon: Ticket } };
   return { fields };
 }
 
-export default function VoucherEditor({ record, onSave, onClose }) {
-  return (
-    <CommerceRecordEditor
-      record={record}
-      onSave={onSave}
-      onClose={onClose}
-      title={record ? 'Edit Voucher Order' : 'Add Voucher'}
-      saveLabel="Save Voucher"
-      initialDraft={initialDraft}
-      prepareSave={prepareSave}
-      Fields={VoucherFields}
-    />
-  );
+export default function VoucherEditor(props) {
+  return <CommerceRecordEditor {...props} title={props.record ? `Manage Pearson order #${props.record.id}` : 'Issue Pearson voucher manually'}
+    saveLabel="Continue" initialDraft={initialDraft} prepareSave={prepareSave} Fields={VoucherFields} />;
+}
+
+function StockFields({ draft, update }) {
+  return <>
+    <div className="grid gap-4 sm:grid-cols-2"><ExamFields draft={draft} update={update} /></div>
+    <CodeField draft={draft} update={update} required />
+    <ExpiryField draft={draft} update={update} />
+    <label className={labelClass}>Supplier reference
+      <input className={fieldClass} maxLength={120} value={draft.supplierReference} onChange={(event) => update('supplierReference', event.target.value)} />
+    </label>
+  </>;
+}
+
+export function PearsonStockEditor(props) {
+  return <CommerceRecordEditor {...props} title="Add Pearson voucher to inventory" saveLabel="Save voucher"
+    initialDraft={initialDraft} prepareSave={(fields) => ({ fields })} Fields={StockFields} />;
+}
+
+function GrantFields({ draft, update }) {
+  return <>
+    <AccountField draft={draft} update={update} />
+    <label className={labelClass}>Mock package
+      <select className={fieldClass} value={draft.planCode} onChange={(event) => update('planCode', event.target.value)}>
+        {Object.keys(MOCK_PACK_SIZES).map((code) => <option key={code} value={code}>{checkoutProductName(code)}</option>)}
+      </select>
+    </label>
+    <label className={labelClass}>Reason for manual allocation
+      <textarea className={fieldClass} rows={3} maxLength={500} required value={draft.staffNote} onChange={(event) => update('staffNote', event.target.value)} />
+    </label>
+  </>;
+}
+
+function prepareGrant(draft) {
+  if (!accountKeyFromNumber(draft.accountNumber)) return { error: 'Enter a valid 12-digit account number.' };
+  if (!draft.staffNote.trim()) return { error: 'Enter the reason for the manual allocation.' };
+  return { fields: draft, prompt: { title: 'Allocate mock vouchers?',
+    description: `This grants ${checkoutProductName(draft.planCode)} to account ${draft.accountNumber} without payment and notifies the student.`,
+    confirmLabel: 'Allocate vouchers', icon: Ticket } };
+}
+
+export function MockGrantEditor(props) {
+  return <CommerceRecordEditor {...props} title="Manually allocate mock vouchers" saveLabel="Continue"
+    initialDraft={() => ({ accountNumber: '', planCode: 'mock-1', staffNote: '', grantKey: crypto.randomUUID() })}
+    prepareSave={prepareGrant} Fields={GrantFields} />;
 }

@@ -2,6 +2,8 @@ import { Router } from 'express';
 import { asyncHandler, sendError, sendSuccess } from '../../shared/apiResponse.js';
 import { requireStudentPortal } from '../auth/auth.middleware.js';
 import { listRecruitmentNotifications, updateRecruitmentNotifications } from '../jobs/recruitment.model.js';
+import { listVoucherNotifications, updateVoucherNotifications } from '../vouchers/voucherNotifications.model.js';
+import { readCommerceRecordId } from '../../shared/commerceRecords.js';
 import {
   createContactMessage,
   ensureNotificationTables,
@@ -24,6 +26,21 @@ notificationsRouter.patch('/job-applications', requireStudentPortal, asyncHandle
     return sendError(res, 'Choose a valid notification.');
   }
   await updateRecruitmentNotifications(req.user.id, action, id);
+  return sendSuccess(res, { updated: true });
+}));
+
+notificationsRouter.get('/vouchers', requireStudentPortal, asyncHandler(async (req, res) => {
+  res.set('Cache-Control', 'private, no-store');
+  return sendSuccess(res, await listVoucherNotifications(req.user.id));
+}));
+
+notificationsRouter.patch('/vouchers', requireStudentPortal, asyncHandler(async (req, res) => {
+  res.set('Cache-Control', 'private, no-store');
+  const { action, id } = req.body || {};
+  if (!['read', 'dismiss'].includes(action) || (id !== undefined && !readCommerceRecordId(id))) {
+    return sendError(res, 'Choose a valid notification action.');
+  }
+  await updateVoucherNotifications(req.user.id, action, id === undefined ? undefined : Number(id));
   return sendSuccess(res, { updated: true });
 }));
 

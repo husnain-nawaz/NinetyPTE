@@ -1,4 +1,5 @@
 import { useCallback, useLayoutEffect, useRef, useState } from 'react';
+import { Link } from 'react-router-dom';
 import { MessageSquare, ThumbsUp, Trash2, X } from 'lucide-react';
 import ConfirmDeleteModal from '../../frontend/src/components/common/ConfirmDeleteModal';
 import { Shimmer } from '../../frontend/src/components/common/LoadingSkeleton';
@@ -214,6 +215,8 @@ export default function NotificationsDrawer({
                         {item.message}
                       </p>
                     )}
+                    {item.href && <Link to={item.href} onClick={(event) => { event.stopPropagation(); onMarkOneRead(item.id); onClose(); }}
+                      className="inline-flex min-h-10 items-center text-xs font-bold text-cyan-800 underline">View My Vouchers</Link>}
                     <p className="text-[11px] text-slate-400 pt-0.5">{item.date}</p>
                   </div>
                 </div>
