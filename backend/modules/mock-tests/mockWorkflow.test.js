@@ -3,6 +3,7 @@ import test from 'node:test';
 import { isCustomMockId } from '../../shared/customMockId.js';
 import { getMockTestPlan, MOCK_SKILL_CODES } from '../../shared/mockTestPlans.js';
 import { getScoringRule } from '../../shared/scoring/index.js';
+import { hasPublishedMockAnswer, MOCK_SPEAKING_TIMING } from '../../shared/mockAnswerRules.js';
 import { buildManagedMockReport, publicMockQuestion, staffMockQuestionPreview } from './mockExamContent.js';
 import { lockPublishedMockVersion } from './mockTestDrafts.model.js';
 
@@ -69,6 +70,27 @@ test('public questions are deterministic and hide correct answers and audio tran
     modelAnswer: { reorderParagraphs: [{ id: 'A', text: 'First', correctOrder: 1 }, { id: 'B', text: 'Second', correctOrder: 2 }] },
   };
   assert.deepEqual(publicMockQuestion(reorder, 0).paragraphs, [{ id: 'B', text: 'Second' }, { id: 'A', text: 'First' }]);
+});
+
+test('mock progression requires a response that belongs to the current task', () => {
+  const cases = [
+    [{ skill: 'speaking' }, { audioBase64: 'voice' }, { responseText: 'text instead' }],
+    [{ skill: 'speaking' }, { recordingUrl: '/api/media/voice/response' }, { audioBase64: '   ' }],
+    [{ skill: 'writing' }, { responseText: 'A short response.' }, { responseText: '\n \t ' }],
+    [{ skill: 'listening', taskSlug: 'write-from-dictation' }, { responseText: 'The' }, { selectedChoices: ['x'] }],
+    [{ options: [{ id: 'a' }, { id: 'b' }] }, { selectedChoices: ['b'] }, { selectedChoices: ['missing'] }],
+    [{ paragraphs: [{ id: 'p1' }, { id: 'p2' }] }, { reorderTargetIds: ['p2'] }, { reorderSourceIds: ['p1', 'p2'] }],
+    [{ tokens: ['first', 'word'] }, { highlightedWords: [0] }, { highlightedWords: [2] }],
+    [{ dropdown: [{ id: '4', options: ['a', 'b'] }] }, { dropdownSelections: { 4: 'b' } }, { dropdownSelections: { 4: ' ' } }],
+    [{ choices: ['a', 'b'], passage: 'One [[5]] and [[7]].' }, { blankSelections: { 1: 'a' } }, { blankSelections: { 5: 'a' } }],
+    [{ editorMode: 'blanks-typed', passage: 'One [[2]].' }, { blankSelections: { 0: 'a' } }, { blankSelections: { 0: ' ' } }],
+  ];
+  for (const [question, partial, invalid] of cases) {
+    assert.equal(hasPublishedMockAnswer(question, partial), true);
+    assert.equal(hasPublishedMockAnswer(question, invalid), false);
+    assert.equal(hasPublishedMockAnswer(question, {}), false);
+  }
+  assert.equal(MOCK_SPEAKING_TIMING['read-aloud'][0], 35);
 });
 
 test('staff audio previews expose the spoken question and preserve rich transcripts', () => {

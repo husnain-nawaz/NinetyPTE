@@ -531,6 +531,7 @@ export default function PortalMockTestsPage({
   if (topTab === 'mock-test' && managedExam) {
     return <PublishedMockExam key={managedExam.item.id} track={activeTrack}
       item={managedExam.item} resume={managedExam.resume} darkMode={darkMode} viewScoreRoute={dataset.routes.viewScore}
+      staffReview={access?.staffAccess === true}
       onThemeChange={appearanceLocked ? undefined : () => setPortalDarkMode((previous) => !previous)}
       onReport={handleManagedReport} onClose={closePublishedExam} />;
   }
@@ -824,6 +825,7 @@ export default function PortalMockTestsPage({
         <MockTestExamShell
           key={`${activeTrack}-${activeExamSession.testId}-${activeExamSession.startedAt}`}
           initialSession={activeExamSession}
+          staffReview={access?.staffAccess === true}
           isCore={isCoreMode}
           trackLabel={dataset.trackLabel}
           viewScoreRoute={dataset.routes.viewScore}

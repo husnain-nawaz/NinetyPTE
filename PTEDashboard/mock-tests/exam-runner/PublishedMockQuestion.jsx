@@ -1,4 +1,5 @@
 import { useCallback, useState } from 'react';
+import { MOCK_SPEAKING_TIMING } from '../../../backend/shared/mockAnswerRules.js';
 import { resolvePracticeTask } from '../../practice-arena/practiceTaskCatalog';
 import QuestionPassage from '../../shared/QuestionPassage';
 import AudioWaveformPlayer from '../../shared/history/AudioWaveformPlayer';
@@ -9,11 +10,11 @@ import ReorderParagraphBoards from '../../practice-arena/ReorderParagraphBoards'
 import TypedBlankPassage from '../../practice-arena/TypedBlankPassage';
 import PearsonWritingStage from './PearsonWritingStage';
 import PearsonMcqStage, { ExamChoiceList } from './PearsonMcqStage';
-import PublishedMockRecorder from './PublishedMockRecorder';
+import MockResponseRecorder from './MockResponseRecorder';
 
 const previewMedia = 'max-h-[50dvh] w-full rounded-xl border border-theme-primary/35 bg-slate-50 object-contain dark:bg-zinc-950';
 
-export default function PublishedMockQuestion({ question, response, onChange, onBusy, darkMode, track, secondsLeft, disabled, preview, renderAudio, mediaSupplement }) {
+export default function PublishedMockQuestion({ question, response, onChange, onBusy, darkMode, track, secondsLeft, disabled, preview, staffReview, renderAudio, mediaSupplement }) {
   const { audioUrl, videoUrl, imageUrl, passage, promptDocument, skill, taskSlug, editorMode } = question;
   const task = resolvePracticeTask(skill, taskSlug, track === 'core');
   const speaking = !preview && skill === 'speaking';
@@ -51,8 +52,12 @@ export default function PublishedMockQuestion({ question, response, onChange, on
   const mediaNotice = mediaError && <p role="alert" className="text-xs font-semibold text-rose-700 dark:text-rose-300">The question media could not be played.</p>;
 
   if (speaking) {
-    const recorder = <PublishedMockRecorder taskSlug={taskSlug} ready={!hasSpeakingPrompt || played || mediaError}
-      response={response} onChange={onChange} onBusy={onBusy} disabled={disabled} secondsLeft={secondsLeft} darkMode={darkMode} />;
+    const [prepSeconds, recordSeconds] = MOCK_SPEAKING_TIMING[taskSlug] ?? [10, 40];
+    const recorder = <MockResponseRecorder prepSeconds={prepSeconds} recordSeconds={recordSeconds}
+      ready={!hasSpeakingPrompt || played || mediaError} initialCompleted={Boolean(response.audioBase64 || response.recordingUrl)}
+      playbackUrl={staffReview && !response.audioBase64 ? response.recordingUrl : undefined}
+      canStartRecordingEarly={staffReview} canRetake={staffReview}
+      onRecorded={onChange} onBusy={onBusy} disabled={disabled} secondsLeft={secondsLeft} darkMode={darkMode} />;
     const recordingPanel = hasSpeakingPrompt ? <div className="space-y-9 flex flex-col items-center">
       {clip}
       {mediaNotice}

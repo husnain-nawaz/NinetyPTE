@@ -2,19 +2,11 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { createVoiceRecorderController } from '../../practice-arena/services/audioRecorder';
 import MicStatusIndicator from './MicStatusIndicator';
 
-const speakingTiming = {
-  'read-aloud': [35, 35],
-  'describe-image': [25, 40],
-  'repeat-sentence': [0, 15],
-  'answer-short-question': [0, 10],
-  'retell-lecture': [10, 40],
-  'respond-to-a-situation': [10, 40],
-  'summarize-group-discussion': [10, 120],
-};
-
-export default function PublishedMockRecorder({ taskSlug, ready, secondsLeft, response, onChange, onBusy, disabled, darkMode }) {
-  const [prepSeconds, recordSeconds] = speakingTiming[taskSlug] ?? [10, 40];
-  const [phase, setPhase] = useState(() => response.audioBase64 || response.recordingUrl ? 'complete' : 'prep');
+export default function MockResponseRecorder({
+  prepSeconds, recordSeconds, ready = true, secondsLeft = null, initialCompleted, playbackUrl,
+  canStartRecordingEarly = false, canRetake = false, onRecorded, onBusy, disabled, darkMode,
+}) {
+  const [phase, setPhase] = useState(initialCompleted ? 'complete' : 'prep');
   const [prepLeft, setPrepLeft] = useState(prepSeconds);
   const [recordingEnd, setRecordingEnd] = useState(0);
   const [recordingLeft, setRecordingLeft] = useState(recordSeconds);
@@ -41,12 +33,12 @@ export default function PublishedMockRecorder({ taskSlug, ready, secondsLeft, re
       const result = await recorder.stop();
       if (result?.objectUrl) URL.revokeObjectURL(result.objectUrl);
       if (!mounted.current) return;
-      if (!result?.audioBase64) {
-        setError('No audio was captured. Check your microphone and try again.');
+      if (!result?.audioBase64 || result.isSilent) {
+        setError('No speaking response was captured. Check your microphone and try again.');
         setPhase('failed');
         return;
       }
-      onChange({ audioBase64: result.audioBase64, audioMimeType: result.mimeType, durationSeconds: result.durationSeconds });
+      onRecorded({ audioBase64: result.audioBase64, audioMimeType: result.mimeType, durationSeconds: result.durationSeconds });
       setPhase('complete');
     } catch {
       if (mounted.current) {
@@ -54,9 +46,9 @@ export default function PublishedMockRecorder({ taskSlug, ready, secondsLeft, re
         setPhase('failed');
       }
     } finally {
-      if (mounted.current) onBusy(false);
+      if (mounted.current) onBusy?.(false);
     }
-  }, [onBusy, onChange]);
+  }, [onBusy, onRecorded]);
 
   const start = useCallback(async () => {
     if (disabled || !ready || active.current) return;
@@ -65,7 +57,7 @@ export default function PublishedMockRecorder({ taskSlug, ready, secondsLeft, re
     setError('');
     setRecordingLeft(available);
     setPhase('loading');
-    onBusy(true);
+    onBusy?.(true);
     const recorder = createVoiceRecorderController({ maxSeconds: available, onDeadline: stop });
     active.current = recorder;
     const result = await recorder.start();
@@ -77,7 +69,7 @@ export default function PublishedMockRecorder({ taskSlug, ready, secondsLeft, re
       active.current = null;
       setError('Microphone access is required to record your response.');
       setPhase('failed');
-      onBusy(false);
+      onBusy?.(false);
     }
   }, [disabled, ready, secondsLeft, recordSeconds, onBusy, stop]);
 
@@ -105,21 +97,21 @@ export default function PublishedMockRecorder({ taskSlug, ready, secondsLeft, re
     return () => clearInterval(timer);
   }, [phase, recordingEnd]);
 
-  const indicatorPhase = phase === 'encoding' || phase === 'failed' || (!ready && phase === 'prep') ? 'ready' : phase;
+  const indicatorPhase = phase === 'failed' || (!ready && phase === 'prep') ? 'ready' : phase;
   const canStart = ready && !disabled && (secondsLeft === null || secondsLeft > 3);
   return (
     <div aria-label="Recorded response" className="mx-auto w-full max-w-sm space-y-1 text-center">
       {phase === 'encoding' ? <p role="status" className="py-5 text-xs font-semibold">Preparing audio…</p> : (
         <MicStatusIndicator phase={indicatorPhase} prepSecondsLeft={prepLeft} recordSecondsLeft={recordingLeft}
           darkMode={darkMode} waveTick={waveTick}
-          onStartRecordingNow={phase === 'prep' && canStart ? start : undefined}
+          onStartRecordingNow={phase === 'prep' && prepLeft > 0 && canStart && canStartRecordingEarly ? start : undefined}
           onFinishRecording={phase === 'recording' ? stop : undefined} />
       )}
       {error && <p role="alert" className="text-xs font-semibold text-rose-700 dark:text-rose-300">{error}</p>}
-      {phase === 'complete' && response.recordingUrl && !response.audioBase64 && (
-        <audio controls preload="none" aria-label="Saved response" src={response.recordingUrl} className="mx-auto w-full max-w-72" />
+      {phase === 'complete' && playbackUrl && (
+        <audio controls preload="none" aria-label="Saved response" src={playbackUrl} className="mx-auto w-full max-w-72" />
       )}
-      {(phase === 'failed' || phase === 'complete') && canStart && (
+      {(phase === 'failed' || (phase === 'complete' && canRetake)) && canStart && (
         <button type="button" onClick={start} className="min-h-9 cursor-pointer px-2 text-xs font-semibold text-[#0d6f8c] underline dark:text-sky-300">
           {phase === 'complete' ? 'Record again' : 'Retry recording'}
         </button>

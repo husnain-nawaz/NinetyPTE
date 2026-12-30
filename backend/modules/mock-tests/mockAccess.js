@@ -8,7 +8,7 @@ import { getMockVoucherSource, readUsableMockVouchers, redeemMockVoucher } from 
 
 const required = () => Object.assign(new Error('A paid plan or an available mock test voucher is required.'), { statusCode: 403 });
 
-async function hasStaffMockAccess(user) {
+export async function hasStaffMockAccess(user) {
   return hasMockCatalogPermission(await withDashboardPermissions(user), 'view');
 }
 
@@ -30,8 +30,8 @@ export async function getMockAccess(user) {
   return readMockAccess(user, await hasStaffMockAccess(user));
 }
 
-export async function assertOpenedMockAccess(user, code) {
-  const { staffAccess, subscription, unlockedCodes } = await getMockAccess(user);
+export async function assertOpenedMockAccess(user, code, staff = undefined) {
+  const { staffAccess, subscription, unlockedCodes } = await readMockAccess(user, staff ?? await hasStaffMockAccess(user));
   if (!staffAccess && !subscription && !unlockedCodes.includes(code)) throw required();
 }
 

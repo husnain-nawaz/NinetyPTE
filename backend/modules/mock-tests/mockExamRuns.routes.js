@@ -4,6 +4,7 @@ import { requireStudentPortal } from '../auth/auth.middleware.js';
 import { requireLiveLearning } from '../learning-data/learningDataAccess.js';
 import { saveLearningChange } from '../learning-data/learningDataReset.js';
 import { isMockDraftCode } from './mockTestDrafts.model.js';
+import { hasStaffMockAccess } from './mockAccess.js';
 import {
   checkpointManagedMock, gradeManagedQuestion, listManagedReports, readLegacyMockReport, readManagedMock, readManagedReport, startManagedMock,
 } from './mockExamRuns.model.js';
@@ -74,9 +75,11 @@ router.put('/:id/progress', asyncHandler(async (req, res) => {
   const { ordinal, response: rawResponse, advance, finish } = req.body ?? {};
   const response = responseInput(rawResponse);
   if (!validOrdinal(ordinal) || response === null) return sendError(res, 'This response exceeds the mock answer limits.');
+  // Role resolution uses the auth pool, so do it before taking the learning lock.
+  const staff = await hasStaffMockAccess(req.user);
   const progress = await saveLearningChange(req.user.id, req.learningStartedAt, () => checkpointManagedMock(req.user, req.mockRunId, {
     ordinal, response, advance: advance === true, finish: finish === true,
-  }));
+  }, staff));
   return sendSuccess(res, progress);
 }));
 

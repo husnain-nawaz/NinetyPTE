@@ -3,12 +3,13 @@ import { getDataSource } from '../../config/database.js';
 import { ensureTables } from '../../database/schema.js';
 import { parseJsonColumn, serializeJsonParam } from '../../shared/jsonUtils.js';
 import { advanceMockTiming, expireMockTiming, mockTimingDeadlines } from '../../shared/mockTestTiming.js';
+import { hasPublishedMockAnswer, MOCK_ANSWER_REQUIRED, MOCK_SPEAKING_TIMING } from '../../shared/mockAnswerRules.js';
 import { mockRecordingKey } from '../../shared/mockPreparationStorage.js';
 import { scoreAndPersistAttempt } from '../ai-evaluation/aiScoring.service.js';
 import { assertOpenedMockAccess, withMockStartAccess } from './mockAccess.js';
 import { getPublishedMock, withPublishedMockVersion } from './mockTestDrafts.model.js';
 import { withMockMedia } from './mockExamMedia.js';
-import { buildManagedMockReport, hasMockResponse, publicMockQuestion } from './mockExamContent.js';
+import { buildManagedMockReport, publicMockQuestion } from './mockExamContent.js';
 import { visibleLearningData } from '../learning-data/learningDataPolicy.js';
 import { listSavedMockScores, readSavedMockScore } from './scores/mockScoreHistory.model.js';
 import { resolveStoredMediaFile, saveUserVoiceAttemptFile } from '../media/voiceStorage.service.js';
@@ -154,56 +155,76 @@ async function loadManagedMock(user, id, checkAccess) {
     if (checkAccess && row.status === 'in_progress') await assertOpenedMockAccess(user, row.blueprint_code);
     const now = new Date();
     if (row.status === 'in_progress') row = await syncRunTiming(manager, row, parseJsonColumn(row.exam_json), now);
-    const result = publicRun(row);
-    if (!result.question) return result;
-    const answer = await responseRepository(manager).findOneBy({ session_id: id, ordinal: result.ordinal });
-    return { ...result, response: parseJsonColumn(answer?.response_json, {}) };
+    return publicRunWithResponse(manager, row);
   });
 }
 
-export async function checkpointManagedMock(user, id, { ordinal, response, advance, finish }) {
+async function publicRunWithResponse(manager, row) {
+  const result = publicRun(row);
+  if (!result.question) return result;
+  const answer = await responseRepository(manager).findOneBy({ session_id: row.id, ordinal: result.ordinal });
+  return { ...result, response: parseJsonColumn(answer?.response_json, {}) };
+}
+
+export async function checkpointManagedMock(user, id, { ordinal, response, advance, finish }, staff) {
   const source = await examSource();
   return source.transaction(async (manager) => {
     let row = await findRun(manager, user.id, id, true);
     if (row.status !== 'in_progress') return publicRun(row);
-    await assertOpenedMockAccess(user, row.blueprint_code);
+    await assertOpenedMockAccess(user, row.blueprint_code, staff);
     const now = new Date();
     const exam = parseJsonColumn(row.exam_json);
     row = await syncRunTiming(manager, row, exam, now);
     if (row.status !== 'in_progress') return publicRun(row);
     const position = runPosition(row);
     const current = position.ordinal;
-    if (ordinal !== current && !finish) return publicRun(row);
-    if (response && ordinal === current) {
-      const answers = responseRepository(manager);
-      const question = exam.questions[ordinal];
-      let stored = response;
+    if (ordinal !== current) return publicRunWithResponse(manager, row);
+    const last = current === exam.questions.length - 1;
+    if (finish && !last) throw examError('Finish is available on the last question.', 409);
+    if (!response && !advance && !finish) return publicRun(row);
+
+    const answers = responseRepository(manager);
+    const key = { session_id: id, ordinal };
+    const question = exam.questions[ordinal];
+    const display = publicMockQuestion(question, ordinal);
+    const questionStartedAt = position.questionStartedAt ?? row.started_at.getTime();
+    let stored = response;
+    let changed = Boolean(response);
+    if (!response || question.skill === 'speaking') {
+      const existing = await answers.findOneBy(key);
+      stored = parseJsonColumn(existing?.response_json, {});
+      changed = false;
+    }
+    if (response) {
       if (question.skill === 'speaking') {
-        if (response.audioBase64?.trim()) {
+        if (response.audioBase64?.trim() && (staff || !stored.recordingUrl)) {
+          const [prepSeconds] = MOCK_SPEAKING_TIMING[question.taskSlug] ?? [10, 40];
+          if (!staff && now.getTime() < questionStartedAt + prepSeconds * 1000) {
+            throw examError('Wait for the preparation countdown before submitting a recording.', 409);
+          }
           if (String(exam.recordingOwner?.id) !== String(user.id)) {
             exam.recordingOwner = recordingOwner(user);
             await sessionRepository(manager).update(id, { exam_json: serializeJsonParam(exam) });
           }
           stored = await saveRecording(user, exam, id, ordinal, question, response);
-        } else {
-          const existing = await answers.findOneBy({ session_id: id, ordinal });
-          stored = parseJsonColumn(existing?.response_json, {});
+          changed = true;
         }
       } else {
         const { audioBase64: _audio, audioMimeType: _mime, ...answer } = response;
         stored = answer;
       }
-      if (hasMockResponse(stored)) {
-        const questionStartedAt = position.questionStartedAt ?? row.started_at.getTime();
-        const timeSpentSeconds = Math.max(0, Math.floor((now.getTime() - questionStartedAt) / 1000));
-        await answers.createQueryBuilder().insert().values({
-          session_id: id, ordinal, response_json: serializeJsonParam({ ...stored, timeSpentSeconds }),
-        }).orUpdate(['response_json']).updateEntity(false).execute();
-      } else {
-        await answers.delete({ session_id: id, ordinal });
-      }
     }
-    if (finish || (advance && current === exam.questions.length - 1)) return publicRun(await closeRun(manager, row, now));
+    const answered = hasPublishedMockAnswer(display, stored);
+    if (!staff && (advance || finish) && !answered) throw examError(MOCK_ANSWER_REQUIRED, 409);
+    if (changed && answered) {
+      const timeSpentSeconds = Math.max(0, Math.floor((now.getTime() - questionStartedAt) / 1000));
+      await answers.createQueryBuilder().insert().values({
+        ...key, response_json: serializeJsonParam({ ...stored, timeSpentSeconds }),
+      }).orUpdate(['response_json']).updateEntity(false).execute();
+    } else if (changed) {
+      await answers.delete(key);
+    }
+    if ((finish || advance) && last) return publicRun(await closeRun(manager, row, now));
     if (!advance) return publicRun(row);
     const timing = examTiming(exam);
     const next = timing ? advanceMockTiming(timing, position, current + 1, now.getTime()) : { ordinal: current + 1, questionStartedAt: now.getTime() };

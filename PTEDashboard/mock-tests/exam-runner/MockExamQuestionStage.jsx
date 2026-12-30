@@ -7,6 +7,7 @@ import PearsonMcqStage from './PearsonMcqStage';
 import PearsonReorderStage from './PearsonReorderStage';
 import PearsonWritingStage from './PearsonWritingStage';
 import SpeakingRecorderWidget from './SpeakingRecorderWidget';
+import { MOCK_SPEAKING_TIMING } from '../../../backend/shared/mockAnswerRules.js';
 
 /**
  * Renders the live active exam question stage (Describe Image side-by-side embedded photo,
@@ -17,7 +18,9 @@ export function MockExamQuestionStage({
   activeItem,
   savedAnswer,
   onSaveAnswer,
-  onSpeakingPhaseChange,
+  onRecordingBusy,
+  staffReview,
+  secondsLeft,
   darkMode,
 }) {
   const { taskMeta, question, skillGroup } = activeItem;
@@ -26,6 +29,7 @@ export function MockExamQuestionStage({
   const responseText = savedAnswer?.responseText || '';
   const blankSelections = savedAnswer?.blankSelections || {};
   const selectedChoices = savedAnswer?.selectedChoices || [];
+  const [prepSeconds, recordSeconds] = MOCK_SPEAKING_TIMING[taskMeta.slug] ?? [10, 40];
 
   const updateAnswer = (patch) => {
     onSaveAnswer({
@@ -63,11 +67,13 @@ export function MockExamQuestionStage({
 
             <div className="md:col-span-6 flex justify-center">
               <SpeakingRecorderWidget
-                prepSeconds={25}
-                recordSeconds={40}
+                prepSeconds={prepSeconds}
+                recordSeconds={recordSeconds}
+                secondsLeft={secondsLeft}
+                staffReview={staffReview}
                 darkMode={darkMode}
                 initialCompleted={Boolean(savedAnswer?.recorded)}
-                onPhaseChange={onSpeakingPhaseChange}
+                onRecordingBusy={onRecordingBusy}
                 onCompleteRecording={() => updateAnswer({ recorded: true, answered: true })}
               />
             </div>
@@ -79,17 +85,7 @@ export function MockExamQuestionStage({
     if (taskMeta.hasAudioPrompt) {
       const isDiscussion = taskMeta.slug === 'summarize-group-discussion';
       const isSituation = taskMeta.slug === 'respond-to-a-situation';
-      const recDuration =
-        isDiscussion
-          ? 120
-          : taskMeta.slug === 'repeat-sentence'
-            ? 15
-            : taskMeta.slug === 'answer-short-question'
-              ? 10
-              : 40;
       const playDuration = isDiscussion ? 7 : taskMeta.slug === 'retell-lecture' ? 6 : 4;
-      const postPrepSec =
-        isDiscussion || isSituation || taskMeta.slug === 'retell-lecture' ? 10 : 0;
 
       const sideImg = isDiscussion
         ? {
@@ -117,12 +113,14 @@ export function MockExamQuestionStage({
             <AudioPromptSpeakingStage
               promptSpeechText={question.contentSnippet || taskMeta.promptText}
               playDuration={playDuration}
-              postClipPrepSeconds={postPrepSec}
-              recordSeconds={recDuration}
+              postClipPrepSeconds={prepSeconds}
+              recordSeconds={recordSeconds}
+              secondsLeft={secondsLeft}
+              staffReview={staffReview}
               sideImage={sideImg}
               darkMode={darkMode}
               initialCompleted={Boolean(savedAnswer?.recorded)}
-              onPhaseChange={onSpeakingPhaseChange}
+              onRecordingBusy={onRecordingBusy}
               onCompleteRecording={() => updateAnswer({ recorded: true, answered: true })}
             />
           </div>
@@ -137,19 +135,16 @@ export function MockExamQuestionStage({
         </p>
 
         <SpeakingRecorderWidget
-          prepSeconds={12}
-          recordSeconds={35}
+          prepSeconds={prepSeconds}
+          recordSeconds={recordSeconds}
+          secondsLeft={secondsLeft}
+          staffReview={staffReview}
           darkMode={darkMode}
           initialCompleted={Boolean(savedAnswer?.recorded)}
-          onPhaseChange={onSpeakingPhaseChange}
+          onRecordingBusy={onRecordingBusy}
           onCompleteRecording={() => updateAnswer({ recorded: true, answered: true })}
         />
-
-        <p
-          className={`text-xs sm:text-[13px] leading-relaxed ${
-            darkMode ? 'text-zinc-100' : 'text-slate-700'
-          }`}
-        >
+        <p className={`text-xs sm:text-[13px] leading-relaxed ${darkMode ? 'text-zinc-100' : 'text-slate-700'}`}>
           {question.contentSnippet || taskMeta.promptText}
         </p>
       </div>

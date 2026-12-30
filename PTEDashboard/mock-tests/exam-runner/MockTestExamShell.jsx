@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { advanceMockTiming, expireMockTiming, mockTimingDeadlines } from '../../../backend/shared/mockTestTiming.js';
+import { MOCK_ANSWER_REQUIRED } from '../../../backend/shared/mockAnswerRules.js';
 import { useNavigate } from 'react-router-dom';
 import MockReportIssueModal, { MockActionToast } from '../MockReportIssueModal';
 import ExamCentreNoiseModal, { ExamCentreNoiseButton } from './ExamCentreNoiseModal';
@@ -44,6 +45,7 @@ function syncLocalMockClock(session, now) {
  */
 export default function MockTestExamShell({
   initialSession,
+  staffReview = false,
   isCore,
   trackLabel,
   viewScoreRoute,
@@ -67,7 +69,7 @@ export default function MockTestExamShell({
   const [personalIntroSeconds, setPersonalIntroSeconds] = useState(25);
   const [partIntroSeconds, setPartIntroSeconds] = useState(116);
   const [pendingPartIntro, setPendingPartIntro] = useState(null);
-  const [speakingStatus, setSpeakingStatus] = useState({ phase: 'prep', recordingElapsed: 0 });
+  const [busyRecorder, setBusyRecorder] = useState(null);
   const finished = useRef(false);
 
   const testItem = session.testItem;
@@ -82,6 +84,16 @@ export default function MockTestExamShell({
 
   const activeQuestionItem =
     questionQueue[Math.min(session.currentQuestionIndex || 0, Math.max(0, questionQueue.length - 1))];
+  const isPersonalIntro = session.stage === 'onboarding' && session.onboardingStep === 6;
+  const activeRecorder = session.stage === 'questions' ? activeQuestionItem?.index : isPersonalIntro ? 'intro' : null;
+  const recording = activeRecorder != null && busyRecorder === activeRecorder;
+  const currentAnswer = session.answersByIndex?.[session.currentQuestionIndex];
+  const answered = isPersonalIntro ? Boolean(session.personalIntroRecorded)
+    : hasCustomMockAnswer(activeQuestionItem, currentAnswer);
+  const needsResponse = !staffReview && (isPersonalIntro || (session.stage === 'questions' && activeQuestionItem && !pendingPartIntro));
+  const waitingForAudio = needsResponse && !isPersonalIntro && activeQuestionItem.skillGroup === 'Listening' && !currentAnswer?.clipPlayed;
+  const responseHint = waitingForAudio ? 'Wait for the question audio to finish.'
+    : needsResponse && !answered ? MOCK_ANSWER_REQUIRED : '';
 
   const sectionCounterLabel = useMemo(() => {
     if (!activeQuestionItem) return '1 of 1';
@@ -154,7 +166,6 @@ export default function MockTestExamShell({
     if (!session.timing) return;
     setConfirmNextOpen(false);
     setNoticeMessage('');
-    setSpeakingStatus({ phase: 'prep', recordingElapsed: 0 });
   }, [session.currentQuestionIndex, session.timing]);
 
   // Personal Introduction & Part Intro short header countdowns
@@ -210,13 +221,13 @@ export default function MockTestExamShell({
     }));
   };
 
-  const handleSpeakingPhaseChange = useCallback((statusObj) => {
-    setSpeakingStatus(statusObj);
-  }, []);
+  function handleRecordingBusy(busy) {
+    setBusyRecorder(busy ? activeRecorder : null);
+  }
 
   const performAdvanceStep = () => {
     setConfirmNextOpen(false);
-    setSpeakingStatus({ phase: 'prep', recordingElapsed: 0 });
+    if (responseHint || (recording && !staffReview)) return;
 
     if (session.deadline && Date.now() >= session.deadline) {
       complete({ ...session, remainingSeconds: 0 });
@@ -291,93 +302,18 @@ export default function MockTestExamShell({
     }
 
     if (session.stage === 'onboarding') {
-      if (session.onboardingStep === 5 && !session.writingStyle) {
+      if (session.onboardingStep === 5 && !session.writingStyle && !staffReview) {
         setNoticeMessage('Please select a writing style before continuing.');
         return;
       }
-      if (session.onboardingStep === 6) {
-        if (
-          speakingStatus.phase === 'prep' ||
-          speakingStatus.phase === 'loading' ||
-          (speakingStatus.phase === 'recording' && speakingStatus.recordingElapsed < 2)
-        ) {
-          setNoticeMessage('Please finish answering this question before moving to the next.');
-          return;
-        }
-        setConfirmNextOpen(true);
-        return;
-      }
-      performAdvanceStep();
+      if (isPersonalIntro && answered) setConfirmNextOpen(true);
+      else performAdvanceStep();
       return;
     }
 
-    if (session.stage === 'questions' && activeQuestionItem) {
-      const currentAns = session.answersByIndex?.[session.currentQuestionIndex];
-      const isTooEarlyOnSpeaking =
-        speakingStatus.phase === 'prep' ||
-        speakingStatus.phase === 'loading' ||
-        (speakingStatus.phase === 'recording' && speakingStatus.recordingElapsed < 2);
-
-      if (activeQuestionItem.skillGroup === 'Speaking' && isTooEarlyOnSpeaking && !currentAns?.recorded) {
-        setNoticeMessage('Please finish answering this question before moving to the next.');
-        return;
-      }
-
-      if (activeQuestionItem.skillGroup === 'Writing' && !currentAns?.responseText?.trim()) {
-        setNoticeMessage('Please finish answering this question before moving to the next.');
-        return;
-      }
-
-      if (activeQuestionItem.skillGroup === 'Listening') {
-        if (!currentAns?.clipPlayed) {
-          setNoticeMessage('You cannot navigate to the next question unless the audio/video ends');
-          return;
-        }
-
-        const slug = activeQuestionItem.taskMeta?.slug;
-        const hasListeningAnswer =
-          slug === 'summarize-spoken-text' || slug === 'write-from-dictation'
-            ? Boolean(currentAns?.responseText?.trim())
-            : slug === 'fill-in-the-blanks'
-              ? Object.values(currentAns?.blankSelections || {}).some((v) => String(v || '').trim())
-              : slug === 'highlight-incorrect-words'
-                ? (currentAns?.highlightedWords || []).length > 0
-                : (currentAns?.selectedChoices || []).length > 0;
-
-        if (!hasListeningAnswer) {
-          setNoticeMessage('Please finish answering this question before moving to the next.');
-          return;
-        }
-      }
-
-      if (
-        (activeQuestionItem.taskMeta?.hasDropdownBlanks ||
-          activeQuestionItem.taskMeta?.dragDropWordBank) &&
-        Object.keys(currentAns?.blankSelections || {}).length === 0
-      ) {
-        setNoticeMessage('Please finish answering this question before moving to the next.');
-        return;
-      }
-
-      if (
-        activeQuestionItem.skillGroup === 'Reading' &&
-        Array.isArray(activeQuestionItem.taskMeta?.mcqOptions) &&
-        (currentAns?.selectedChoices || []).length === 0
-      ) {
-        setNoticeMessage('Please finish answering this question before moving to the next.');
-        return;
-      }
-
-      if (
-        activeQuestionItem.skillGroup === 'Reading' &&
-        Array.isArray(activeQuestionItem.taskMeta?.reorderParagraphs) &&
-        (currentAns?.reorderTargetIds || []).length === 0
-      ) {
-        setNoticeMessage('Please finish answering this question before moving to the next.');
-        return;
-      }
-
-      setConfirmNextOpen(true);
+    if (session.stage === 'questions' && activeQuestionItem && !responseHint && (staffReview || !recording)) {
+      if (staffReview && !answered) performAdvanceStep();
+      else setConfirmNextOpen(true);
     }
   };
 
@@ -519,7 +455,11 @@ export default function MockTestExamShell({
             {session.onboardingStep === 6 && (
               <PersonalIntroductionScreen
                 darkMode={darkMode}
-                onPhaseChange={handleSpeakingPhaseChange}
+                staffReview={staffReview}
+                initialCompleted={session.personalIntroRecorded}
+                onRecordingBusy={handleRecordingBusy}
+                onCompleteRecording={() => setSession((previous) => previous.stage === 'onboarding' && previous.onboardingStep === 6
+                  ? { ...previous, personalIntroRecorded: true } : previous)}
               />
             )}
             {session.onboardingStep === 7 && <ReadyToStartTestScreen darkMode={darkMode} />}
@@ -529,33 +469,53 @@ export default function MockTestExamShell({
           </>
         ) : (
           activeQuestionItem && (
-            <MockExamQuestionStage
-              key={activeQuestionItem.index}
-              activeItem={activeQuestionItem}
-              savedAnswer={session.answersByIndex?.[activeQuestionItem.index]}
-              onSaveAnswer={(ansPayload) => setSession((prev) => {
-                if (prev.stage !== 'questions' || prev.finishedAt || prev.currentQuestionIndex !== activeQuestionItem.index) return prev;
-                const deadline = prev.timingPosition ? mockTimingDeadlines(prev.timing, prev.timingPosition).deadline : prev.deadline;
-                if (deadline && Date.now() >= deadline) return prev;
-                return { ...prev, answersByIndex: {
-                  ...prev.answersByIndex,
-                  [activeQuestionItem.index]: { ...prev.answersByIndex?.[activeQuestionItem.index], ...ansPayload },
-                } };
-              })}
-              onSpeakingPhaseChange={handleSpeakingPhaseChange}
-              darkMode={darkMode}
-            />
+              <MockExamQuestionStage
+                key={activeQuestionItem.index}
+                activeItem={activeQuestionItem}
+                savedAnswer={session.answersByIndex?.[activeQuestionItem.index]}
+                onSaveAnswer={(ansPayload) => setSession((prev) => {
+                  if (prev.stage !== 'questions' || prev.finishedAt || prev.currentQuestionIndex !== activeQuestionItem.index) return prev;
+                  const deadline = prev.timingPosition ? mockTimingDeadlines(prev.timing, prev.timingPosition).deadline : prev.deadline;
+                  if (deadline && Date.now() >= deadline) return prev;
+                  return { ...prev, answersByIndex: {
+                    ...prev.answersByIndex,
+                    [activeQuestionItem.index]: { ...prev.answersByIndex?.[activeQuestionItem.index], ...ansPayload },
+                  } };
+                })}
+                onRecordingBusy={handleRecordingBusy}
+                staffReview={staffReview}
+                secondsLeft={session.timingPosition || session.deadline ? session.remainingSeconds : null}
+                darkMode={darkMode}
+              />
           )
         )}
       </main>
 
       {!completedScore && (
         <MockExamFooter darkMode={darkMode} onExit={() => onSaveAndExit(session)} onNext={handleClickNextButton}
-          nextDisabled={session.modalStep < 2}
-          nextLabel={session.stage === 'questions' && session.currentQuestionIndex === questionQueue.length - 1 ? 'Finish Test' : 'Next'}>
-          {session.stage === 'questions' && session.writingStyle && <span className="truncate">{`Writing Style: ${session.writingStyle}`}</span>}
+          exitDisabled={recording}
+          nextDisabled={session.modalStep < 2 || Boolean(responseHint || (recording && !staffReview))}
+          nextLabel={session.stage === 'questions' && !pendingPartIntro && session.currentQuestionIndex === questionQueue.length - 1 ? 'Finish Test'
+            : staffReview && !answered && (isPersonalIntro || (session.stage === 'questions' && !pendingPartIntro)) ? 'Skip' : 'Next'}>
+          {responseHint && !recording ? <span role="status">{responseHint}</span>
+            : session.stage === 'questions' && session.writingStyle && <span className="truncate">{`Writing Style: ${session.writingStyle}`}</span>}
         </MockExamFooter>
       )}
     </div>
   );
+}
+
+function hasCustomMockAnswer(item, answer) {
+  if (!item || !answer) return false;
+  if (item.skillGroup === 'Speaking') return Boolean(answer.recorded);
+  const { slug, hasDropdownBlanks, dragDropWordBank, reorderParagraphs } = item.taskMeta;
+  if (item.skillGroup === 'Writing' || ['summarize-spoken-text', 'write-from-dictation'].includes(slug)) {
+    return Boolean(answer.responseText?.trim());
+  }
+  if (hasDropdownBlanks || dragDropWordBank || (item.skillGroup === 'Listening' && slug === 'fill-in-the-blanks')) {
+    return Object.values(answer.blankSelections ?? {}).some((value) => typeof value === 'string' && value.trim());
+  }
+  if (reorderParagraphs) return Boolean(answer.reorderTargetIds?.length);
+  if (slug === 'highlight-incorrect-words') return Boolean(answer.highlightedWords?.length);
+  return Boolean(answer.selectedChoices?.length);
 }

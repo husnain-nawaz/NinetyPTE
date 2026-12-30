@@ -11,10 +11,6 @@ import { getCorrectParagraphIds, getReorderParagraphs, REORDER_TASK } from '../q
 import { buildTypedBlanksTranscript, isListeningTypedBlanks, readTypedBlanksQuestion, typedBlanksQuestionError } from '../question-bank/typedBlanks.js';
 import { isWriteFromDictationTask, readWriteFromDictationQuestion } from '../question-bank/writeFromDictation.js';
 
-export const hasMockResponse = (value) => Boolean(value?.audioBase64 || value?.recordingUrl || value?.responseText?.trim() ||
-  value?.selectedChoices?.length || value?.highlightedWords?.length || value?.reorderTargetIds?.length ||
-  Object.values(value?.dropdownSelections ?? value?.blankSelections ?? {}).some((text) => text.trim()));
-
 export function publicMockQuestion(question, index) {
   const { skill, taskSlug, audioUrl, videoUrl, imageUrl, modelAnswer, promptText = '', promptDocument, transcriptText } = question;
   const task = findPracticeTaskMeta(skill, taskSlug);

@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { MOCK_SKILLS } from '../../../backend/shared/mockTestPlans.js';
+import { hasPublishedMockAnswer, MOCK_ANSWER_REQUIRED } from '../../../backend/shared/mockAnswerRules.js';
 import { mockExamRequest, readManagedResume, startPublishedMock, writeManagedResume } from '../managedMockApi';
 import { formatCountdownHMS, mockExamPartLabel } from './mockTestSessionStore';
 import { MockExamFooter, MockExamHeader } from './MockExamChrome';
@@ -47,7 +48,7 @@ function Result({ report, progress, retry, onRetry, viewScoreRoute }) {
   </div>;
 }
 
-export default function PublishedMockExam({ track, item, resume, darkMode, onThemeChange, onClose, onReport, viewScoreRoute }) {
+export default function PublishedMockExam({ track, item, resume, darkMode, staffReview = false, onThemeChange, onClose, onReport, viewScoreRoute }) {
   const workspace = useRef(null);
   const content = useRef(null);
   const starting = useRef(null);
@@ -246,9 +247,13 @@ export default function PublishedMockExam({ track, item, resume, darkMode, onThe
   }, [run?.status, run?.id, gradeRetry, onReport, track]);
 
   async function move(action) {
-    if (actionInFlight.current || recording) return;
+    if (actionInFlight.current || (recording && (!staffReview || action === 'exit'))) return;
     const current = live.current;
     if (current?.status !== 'in_progress') { onClose(); return; }
+    if (action !== 'exit' && !staffReview && !hasPublishedMockAnswer(current.question, responseRef.current)) {
+      setIssue(MOCK_ANSWER_REQUIRED);
+      return;
+    }
     actionInFlight.current = true;
     setBusy(action);
     setIssue('');
@@ -283,6 +288,9 @@ export default function PublishedMockExam({ track, item, resume, darkMode, onThe
   const timer = run && !finished && secondsLeft !== null ? formatCountdownHMS(secondsLeft) : null;
   const counter = run?.question ? `${run.skillQuestionNumber || run.ordinal + 1} of ${run.skillQuestionCount || run.questionCount}` : null;
   const lastQuestion = run && run.ordinal + 1 === run.questionCount;
+  const answered = hasPublishedMockAnswer(run?.question, response);
+  const needsAnswer = Boolean(run?.question && !staffReview && !answered);
+  const skipping = Boolean(run?.question && staffReview && !answered && !lastQuestion);
   const skill = MOCK_SKILLS[run?.question?.skill];
   const sectionLabel = run?.mode === 'sectional' ? `${item.skill || skill} Sectional Test`
     : run?.mode === 'timed_sectional' ? `${item.skill || skill} Timed Test`
@@ -311,7 +319,8 @@ export default function PublishedMockExam({ track, item, resume, darkMode, onThe
         {finished ? <Result report={report} progress={progress} retry={canRetry} viewScoreRoute={viewScoreRoute}
           onRetry={() => setGradeRetry((value) => value + 1)} /> : run?.question ? (
           <PublishedMockQuestion key={run.ordinal} question={run.question} response={response} onChange={updateAnswer}
-            onBusy={setRecording} darkMode={darkMode} track={track} secondsLeft={secondsLeft} disabled={Boolean(busy || timeUp)} />
+            staffReview={staffReview} onBusy={setRecording} darkMode={darkMode} track={track}
+            secondsLeft={secondsLeft} disabled={Boolean(busy || timeUp)} />
         ) : preparing ? (
           <PreparationStep step={currentStep} item={item} isCore={track === 'core'} darkMode={darkMode} />
         ) : busy ? <p role="status">Opening saved mock…</p> : (
@@ -323,9 +332,11 @@ export default function PublishedMockExam({ track, item, resume, darkMode, onThe
       <MockExamFooter darkMode={darkMode} onExit={() => move('exit')} exitDisabled={!canExit}
         exitLabel={run?.question ? 'Save & Exit' : 'Back to Mock Tests'}
         onNext={preparing ? nextSetupStep : run?.question ? () => move(lastQuestion ? 'finish' : 'next') : null}
-        nextDisabled={Boolean(busy || recording || timeUp)}
-        nextLabel={busy === 'start' ? 'Starting…' : preparing && currentStep === 'ready' ? 'Start Test' : lastQuestion ? 'Finish Test' : 'Next'}>
-        <span role="status" className={timeUp ? 'truncate' : 'sr-only'}>{timeUp ? 'Time is up. Checking the next question…' : checkpoint}</span>
+        nextDisabled={Boolean(busy || (!staffReview && recording) || timeUp || needsAnswer)}
+        nextLabel={busy === 'start' ? 'Starting…' : preparing && currentStep === 'ready' ? 'Start Test' : lastQuestion ? 'Finish Test' : skipping ? 'Skip' : 'Next'}>
+        <span role="status" className={timeUp || (needsAnswer && !recording) ? 'truncate' : 'sr-only'}>
+          {timeUp ? 'Time is up. Checking the next question…' : needsAnswer && !recording ? 'Answer before Next' : checkpoint}
+        </span>
       </MockExamFooter>
     </div>
   );

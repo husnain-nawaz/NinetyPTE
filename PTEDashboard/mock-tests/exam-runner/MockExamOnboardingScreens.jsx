@@ -616,7 +616,7 @@ export function WritingInstructionsScreen({ writingStyle, onSelectWritingStyle, 
 /**
  * Onboarding Step 6: Personal Introduction prompt with 25-second recorder widget.
  */
-export function PersonalIntroductionScreen({ darkMode, onPhaseChange }) {
+export function PersonalIntroductionScreen({ darkMode, staffReview, initialCompleted, onRecordingBusy, onCompleteRecording }) {
   const mutedText = darkMode ? 'text-zinc-200' : 'text-slate-600';
 
   return (
@@ -645,7 +645,10 @@ export function PersonalIntroductionScreen({ darkMode, onPhaseChange }) {
           prepSeconds={5}
           recordSeconds={25}
           darkMode={darkMode}
-          onPhaseChange={onPhaseChange}
+          staffReview={staffReview}
+          initialCompleted={initialCompleted}
+          onRecordingBusy={onRecordingBusy}
+          onCompleteRecording={onCompleteRecording}
         />
       </div>
     </div>
