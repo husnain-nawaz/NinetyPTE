@@ -27,6 +27,7 @@ import {
   startPasswordSession,
   updateApexPanelPassword,
   updateApexPanelProfile,
+  updateCommunityAudioPrivacy,
   upsertGoogleUser,
 } from './auth.model.js';
 import { getAccountBilling, getAccountLearning } from './userDirectoryData.js';
@@ -248,6 +249,17 @@ export const googleDirectAuth = asyncHandler(async (req, res) => {
 export const getCurrentUser = asyncHandler(async (req, res) => {
   res.set('Cache-Control', 'private, no-store');
   return sendSuccess(res, { user: await withSessionDashboardPermissions(req.user) }, 'Authenticated user loaded');
+});
+
+export const saveCommunityAudioPrivacy = asyncHandler(async (req, res) => {
+  res.set('Cache-Control', 'private, no-store');
+  const { audioPrivacy, initializeOnly = false } = req.body ?? {};
+  if (typeof audioPrivacy !== 'boolean' || typeof initializeOnly !== 'boolean') {
+    return sendError(res, 'Choose a valid audio privacy setting.', 400);
+  }
+  const user = await updateCommunityAudioPrivacy(req.user, audioPrivacy, initializeOnly);
+  if (!user) return sendError(res, 'Your session has changed. Please sign in again.', 401);
+  return sendSuccess(res, { audioPrivacy: user.audioPrivacy });
 });
 
 export const getApexPanelProfile = asyncHandler(async (req, res) => {

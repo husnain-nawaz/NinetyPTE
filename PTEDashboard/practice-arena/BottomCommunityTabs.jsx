@@ -437,10 +437,10 @@ export default function BottomCommunityTabs({
 
   const [shareModalRow, setShareModalRow] = useState(null);
   const canManageCommunityScore = shareModalRow?.evaluationId && shareModalRow.communityScoreState !== 'private';
-  const canShareResponse = canManageCommunityScore && (isSpeaking
-    ? shareModalRow.audioUrl?.startsWith('/api/media/voice/')
-    : Boolean(shareModalRow.writing || shareModalRow.mcqReview || shareModalRow.dropdownReview || shareModalRow.reorderReview ||
-      shareModalRow.dragDropReview || shareModalRow.typedBlanksReview || shareModalRow.hiwReview || shareModalRow.dictationReview));
+  const canShareResponse = canManageCommunityScore && !isSpeaking && Boolean(shareModalRow.writing || shareModalRow.mcqReview ||
+    shareModalRow.dropdownReview || shareModalRow.reorderReview || shareModalRow.dragDropReview || shareModalRow.typedBlanksReview ||
+    shareModalRow.hiwReview || shareModalRow.dictationReview);
+  const showAnswerLink = !isSpeaking && !sharesAnswerScores;
   const [linkCopied, setLinkCopied] = useState(false);
   const [deleteTargetId, setDeleteTargetId] = useState(null);
   const [pendingCommunityDelete, setPendingCommunityDelete] = useState(null);
@@ -477,7 +477,7 @@ export default function BottomCommunityTabs({
       if (!shared) setCommunityRows((prev) => prev.filter((row) => row.id !== item.id));
       if (activeTab === 'community-score') scoreFeed.refresh();
       setShareModalRow(null);
-      const label = shared && isSpeaking && !scoreOnly ? 'Recording' : 'Score';
+      const label = shared && !scoreOnly ? 'Answer details' : 'Score';
       triggerToast(shared ? `${label} shared with Community Score.` : `${label} removed from Community Score.`);
       return true;
     } catch (error) {
@@ -683,7 +683,7 @@ export default function BottomCommunityTabs({
                       {(!sharesAnswerScores || (item.evaluationId && item.communityScoreState !== 'private')) && <button
                         type="button"
                         onClick={() => setShareModalRow(item)}
-                        aria-label={sharesAnswerScores ? 'Share score with community' : 'Share answer link'}
+                        aria-label={isSpeaking ? 'Manage Community Score' : sharesAnswerScores ? 'Share score with community' : 'Share answer link'}
                       className="p-1 hover:text-[#1db3a8] cursor-pointer"
                     >
                       <Share2 className="w-4 h-4" />
@@ -1154,20 +1154,20 @@ export default function BottomCommunityTabs({
             <div className="w-16 h-16 mx-auto rounded-full bg-[#e6f9f8] border-2 border-[#4bd5cc] text-[#4bd5cc] flex items-center justify-center">
               <Check className="w-8 h-8 stroke-[2.5]" />
             </div>
-            <h3 className="text-xl font-extrabold text-slate-900">{sharesAnswerScores ? 'Community Score' : 'Answer Link Generated'}</h3>
+            <h3 className="text-xl font-extrabold text-slate-900">{showAnswerLink ? 'Answer Link Generated' : 'Community Score'}</h3>
             <p className="text-xs sm:text-sm font-semibold text-slate-700 max-w-sm mx-auto leading-relaxed">
-              {canManageCommunityScore
-                ? `Community Score shows your display name and score for listed attempts. You can choose to share your ${isSpeaking ? 'recording' : 'answer details'} too.`
+              {isSpeaking ? 'Audio Privacy Control in Profile Settings determines who can hear your recordings in Community Score.' : canManageCommunityScore
+                ? 'Community Score shows your display name and score for listed attempts. You can choose to share your answer details too.'
                 : 'By sharing this, you are allowing others to access this score report with all your recorded responses.'}
             </p>
-            {!sharesAnswerScores && <p className="text-xs text-slate-600 break-all px-2">
+            {showAnswerLink && <p className="text-xs text-slate-600 break-all px-2">
               {`https://ninetypte.com/v1/shared-user-score/${taskMeta.skill}/1/${shareModalRow.shareToken}`}
             </p>}
             {canShareResponse && !shareModalRow.communityShared && (
               <button type="button" disabled={savingShare}
                 onClick={() => changeSharing(shareModalRow, true)}
                 className="rounded-full bg-[#168985] px-4 py-2 text-sm font-semibold text-white disabled:opacity-50">
-                {isSpeaking ? 'Share recording with Community' : 'Share answer details with Community'}
+                Share answer details with Community
               </button>
             )}
             {canManageCommunityScore && (
@@ -1178,7 +1178,7 @@ export default function BottomCommunityTabs({
               </button>
             )}
             <div className="grid grid-cols-2 gap-4 pt-2 max-w-sm mx-auto">
-              {!sharesAnswerScores && <button
+              {showAnswerLink && <button
                 type="button"
                 onClick={() =>
                   handleCopyShareLink(
@@ -1192,7 +1192,7 @@ export default function BottomCommunityTabs({
               <button
                 type="button"
                 onClick={() => setShareModalRow(null)}
-                className={`rounded-full bg-[#ef3c2d] hover:bg-[#d82d1f] py-2 text-xs font-bold text-white cursor-pointer ${sharesAnswerScores ? 'col-span-2' : ''}`}
+                className={`rounded-full bg-[#ef3c2d] hover:bg-[#d82d1f] py-2 text-xs font-bold text-white cursor-pointer ${showAnswerLink ? '' : 'col-span-2'}`}
               >
                 Cancel
               </button>

@@ -1,6 +1,8 @@
 import { Suspense, useEffect } from 'react';
 import { BrowserRouter, Routes, Route, Navigate, useLocation } from 'react-router-dom';
-import { isAuthRoutePath, monitorAuthSession, restoreOrVerifySession } from './utils/auth';
+import { isAuthRoutePath, monitorAuthSession, restoreOrVerifySession, saveCommunityAudioPrivacy } from './utils/auth';
+import { readBrowserProfilePreferences } from './utils/browserProfilePreferences';
+import { useStoredAuthUser } from './hooks/useStoredAuthUser';
 import { ACCOUNT_RESTRICTED_PATH } from '../../backend/shared/accountAccess.js';
 import { APEX_PANEL_PATH, isApexPanelPath } from '../../backend/shared/apexPanel.js';
 import GuestOnlyRoute from './components/auth/GuestOnlyRoute';
@@ -1080,10 +1082,19 @@ function AppContent() {
 }
 
 export default function App({ initialTheme }) {
+  const user = useStoredAuthUser();
   useEffect(() => {
     restoreOrVerifySession();
     return monitorAuthSession();
   }, []);
+  useEffect(() => {
+    if (!user?.id || user.audioPrivacy !== null) return;
+    const { audioPrivacy } = readBrowserProfilePreferences(user);
+    if (typeof audioPrivacy !== 'boolean') return;
+    const request = new AbortController();
+    saveCommunityAudioPrivacy(audioPrivacy, { initializeOnly: true, signal: request.signal }).catch(() => {});
+    return () => request.abort();
+  }, [user]);
 
   return (
     <BrowserRouter>

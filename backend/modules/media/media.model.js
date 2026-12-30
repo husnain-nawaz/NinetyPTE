@@ -2,6 +2,7 @@ import crypto from 'node:crypto';
 import { scalarFields } from '../../database/parameters.js';
 import { ensureTables } from '../../database/schema.js';
 import { getDataSource } from '../../config/database.js';
+import { isMockRecordingPath } from '../../shared/mockPreparationStorage.js';
 import { GRADING_MEDIA_KEY_PREFIX, REGULAR_MEDIA_KEY_PREFIX, isGradingMediaKey, libraryAssetKey } from './managedMediaReference.js';
 import { GENERAL_MEDIA_FOLDER, QUESTION_MEDIA_ROOT } from './mediaUploadTargets.js';
 import { retiredLearningDate, visibleLearningData } from '../learning-data/learningDataPolicy.js';
@@ -370,11 +371,13 @@ export async function listUserMediaAssets(userId) {
   return query.getRawMany();
 }
 
-export async function getOwnedVoiceAssetKey(recordingUrl, userId) {
+export async function getOwnedVoiceAssetKey(recordingUrl, userId, { forCommunity = false } = {}) {
   const key = typeof recordingUrl === 'string' && /^\/api\/media\/voice\/(voice_\d+_[a-f\d]{20})$/i.exec(recordingUrl);
   if (!key) return null;
   const asset = await getMediaAssetByKey(key[1]);
-  return asset?.purpose === 'user_recording' && Number(asset.ownerUserId) === userId && !asset.purgeStartedAt && !asset.trashedAt ? key[1] : null;
+  if (asset?.purpose !== 'user_recording' || Number(asset.ownerUserId) !== userId || asset.purgeStartedAt || asset.trashedAt) return null;
+  if (forCommunity && (!Number(asset.learningVisible) || isMockRecordingPath(asset.storagePath, key[1]))) return null;
+  return key[1];
 }
 
 export async function getMediaAssetByKey(assetKey) {

@@ -292,6 +292,21 @@ export async function verifyDashboardSession(userId, signal) {
   return Boolean(result.ok && authenticated && user?.id === userId && hasDashboardAccess(user));
 }
 
+export async function saveCommunityAudioPrivacy(audioPrivacy, { initializeOnly = false, signal } = {}) {
+  const session = getStoredUser();
+  const timeout = AbortSignal.timeout(10_000);
+  const result = await apiFetchJson('/api/auth/me/audio-privacy', {
+    method: 'PATCH', cache: 'no-store', signal: signal ? AbortSignal.any([signal, timeout]) : timeout,
+    body: JSON.stringify({ audioPrivacy, initializeOnly }),
+  });
+  if (!result.ok || typeof result.data?.audioPrivacy !== 'boolean') throw new Error(result.message);
+  const current = getStoredUser();
+  if (current && sameStoredSession(current, session) && (!initializeOnly || current.audioPrivacy === null)) {
+    localStorage.setItem(USER_STORAGE_KEY, JSON.stringify({ ...current, audioPrivacy: result.data.audioPrivacy }));
+    notifyAuthChange();
+  }
+}
+
 export function monitorAuthSession() {
   function check() {
     const session = getStoredUser();
@@ -551,6 +566,7 @@ export async function restoreOrVerifySession({ force = false } = {}) {
           existing.phone === serverUser.phone &&
           existing.avatarUrl === serverUser.avatarUrl &&
           existing.authProvider === serverUser.authProvider &&
+          existing.audioPrivacy === serverUser.audioPrivacy &&
           Boolean(existing.profileRestarted) === Boolean(serverUser.profileRestarted) &&
           existing.role === expectedRole &&
           Boolean(existing.isWebsiteOwner) === Boolean(serverUser.isWebsiteOwner) &&

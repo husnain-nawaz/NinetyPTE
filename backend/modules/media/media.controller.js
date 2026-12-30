@@ -322,6 +322,7 @@ export const uploadMediaBlob = asyncHandler(async (req, res) => {
 
 const handleStreamAsset = (defaultMime, notFoundMessage, isVoiceRoute = false) =>
   asyncHandler(async (req, res) => {
+    if (isVoiceRoute) res.set('Cache-Control', 'private, no-store');
     const { assetKey } = req.params;
     if (!/^[a-z0-9_-]{6,96}$/i.test(String(assetKey || ''))) {
       return sendError(res, 'Invalid media asset key.', 400);
@@ -344,7 +345,7 @@ const handleStreamAsset = (defaultMime, notFoundMessage, isVoiceRoute = false) =
       const isOwner = Number.isSafeInteger(ownerId) && ownerId > 0 && Number(req.user?.id) === ownerId;
       const workspaceAccess = res.locals.workspaceRecordingOwner;
       if (workspaceAccess && workspaceAccess !== ownerId) return sendError(res, notFoundMessage, 404);
-      const shared = !workspaceAccess && !isOwner && ownerId > 0 && !isMockRecordingPath(found.meta?.storagePath, assetKey) &&
+      const shared = !workspaceAccess && !isOwner && ownerId > 0 && !found.meta?.trashedAt && !isMockRecordingPath(found.meta?.storagePath, assetKey) &&
         await isCommunityRecordingShared(`/api/media/voice/${assetKey}`, ownerId);
       if (!workspaceAccess && !isOwner && !shared) return sendError(res, notFoundMessage, 404);
     }

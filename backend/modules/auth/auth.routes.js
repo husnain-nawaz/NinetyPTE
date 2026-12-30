@@ -22,6 +22,7 @@ import {
   registerUser,
   requestPasswordReset,
   saveApexPanelProfile,
+  saveCommunityAudioPrivacy,
 } from './auth.controller.js';
 import { readSessionUser, requireAuth, requireDashboardPermission, requireSuperAdmin, requireWebsiteOwner } from './auth.middleware.js';
 import { changeUserModeration, readUserModeration } from './userModeration.controller.js';
@@ -66,6 +67,7 @@ authRouter.post('/login', authTrafficLimit, loginAttempts, loginUser);
 authRouter.post('/google', authTrafficLimit, googleDirectAuth);
 authRouter.post('/forgot-password', authTrafficLimit, requestPasswordReset);
 authRouter.get('/me', requireAuth, getCurrentUser);
+authRouter.patch('/me/audio-privacy', requireAuth, saveCommunityAudioPrivacy);
 authRouter.get(APEX_PANEL_PROFILE_PATH, requireSuperAdmin, getApexPanelProfile);
 authRouter.patch(APEX_PANEL_PROFILE_PATH, authTrafficLimit, requireSuperAdmin, saveApexPanelProfile);
 authRouter.get(`${APEX_PANEL_PROFILE_PATH}/photo/:photoKey`, requireSuperAdmin, getApexPanelProfilePhoto);

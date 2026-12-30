@@ -1,4 +1,5 @@
 import crypto from 'node:crypto';
+import { IsNull } from 'typeorm';
 import { scalarFields } from '../../database/parameters.js';
 import { ensureTables, readWithSchemaRecovery } from '../../database/schema.js';
 import { getDataSource } from '../../config/database.js';
@@ -57,7 +58,8 @@ function sanitizePublicUser(row) {
   if (!row || row.deletedAt) return null;
   const isWebsiteOwner = row.role === 'superadmin' && isSuperAdminEmail(row.email);
   if (row.role === 'superadmin' && !isWebsiteOwner && !row.websiteAdministrator) return null;
-  return { ...accountIdentity(row), access: accountAccess(row), sessionVersion: row.sessionVersion || 0, isWebsiteOwner };
+  return { ...accountIdentity(row), access: accountAccess(row), sessionVersion: row.sessionVersion || 0,
+    isWebsiteOwner, audioPrivacy: row.audioPrivacy ?? null };
 }
 
 const getUsers = async () => (await getDataSource('auth')).getRepository(User);
@@ -125,6 +127,13 @@ export async function findUserById(userId) {
   if (!Number.isSafeInteger(id) || id < 1) return null;
   const row = await readWithSchemaRecovery(async () => (await getUsers()).findOneBy({ id }), ensureUsersTable);
   return sanitizePublicUser(row);
+}
+
+export async function updateCommunityAudioPrivacy(user, audioPrivacy, initializeOnly) {
+  const users = await getUsers();
+  const session = { id: user.id, sessionVersion: user.sessionVersion, deletedAt: IsNull() };
+  await users.update({ ...session, ...(initializeOnly && { audioPrivacy: IsNull() }) }, { audioPrivacy });
+  return users.findOne({ where: session, select: { id: true, audioPrivacy: true } });
 }
 
 const currentSuperAdmin = "id = :id AND role = 'superadmin' AND account_deleted_at IS NULL AND session_version = :sessionVersion";
@@ -245,7 +254,7 @@ export async function setWebsiteAdministrator(owner, id, { enabled, version }) {
 async function insertSignupUser(account, referral) {
   const users = await getUsers();
   // Older links start with a numeric account ID. Use a separate prefix for codes issued at signup.
-  const row = { ...account, ...referral, referralCode: `${SIGNUP_REFERRAL_PREFIX}${crypto.randomBytes(8).toString('hex').toUpperCase()}` };
+  const row = { ...account, ...referral, audioPrivacy: false, referralCode: `${SIGNUP_REFERRAL_PREFIX}${crypto.randomBytes(8).toString('hex').toUpperCase()}` };
   if (!referral?.referrerUserId) return users.insert(row);
 
   return users.manager.transaction(async (manager) => {

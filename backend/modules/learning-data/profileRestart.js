@@ -26,9 +26,9 @@ export async function stageProfileRestart(connection, user) {
     moderation_version = moderation_version + 1, email = ?, password_hash = NULL, google_id = NULL
     WHERE id = ?`, [account.requested_at, `retired-${randomUUID()}@profile-reset.invalid`, user.id]);
   const replacement = await connection.query(`INSERT INTO users
-    (name, email, password_hash, auth_provider, google_id, email_verified, flagged_at, profile_restarted, account_number_key,
+    (name, email, password_hash, auth_provider, google_id, email_verified, flagged_at, profile_restarted, account_number_key, audio_privacy,
       student_restricted, student_restricted_until, dashboard_restricted, dashboard_restricted_until)
-    SELECT ?, ?, ?, auth_provider, ?, email_verified, flagged_at, 1, COALESCE(account_number_key, id),
+    SELECT ?, ?, ?, auth_provider, ?, email_verified, flagged_at, 1, COALESCE(account_number_key, id), audio_privacy,
       student_restricted, student_restricted_until, dashboard_restricted, dashboard_restricted_until
     FROM users WHERE id = ?`, [FRESH_PROFILE_NAME, account.email, credentials.password_hash, credentials.google_id, user.id]);
   await connection.query(`UPDATE learning_data_resets SET replacement_user_id = ?

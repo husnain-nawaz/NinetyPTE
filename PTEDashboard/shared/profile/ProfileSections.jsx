@@ -16,7 +16,9 @@ import {
   TrendingUp,
   Video,
 } from 'lucide-react';
-import { getStoredUser } from '../../../frontend/src/utils/auth';
+import { getStoredUser, saveCommunityAudioPrivacy } from '../../../frontend/src/utils/auth';
+import { useStoredAuthUser } from '../../../frontend/src/hooks/useStoredAuthUser';
+import { readBrowserProfilePreferences, saveBrowserProfilePreferences } from '../../../frontend/src/utils/browserProfilePreferences';
 import { Shimmer } from '../../../frontend/src/components/common/LoadingSkeleton';
 import { DAY_MS } from '../../../backend/shared/referralRewards.js';
 import { isDashboardSubscriptionActive } from '../../../backend/shared/dashboardSubscription.js';
@@ -31,8 +33,6 @@ import {
   PROFILE_USER_DEFAULTS,
 } from './profileData';
 
-const PROFILE_PREFS_KEY = 'ninetypte_student_profile_prefs';
-
 const FEATURE_ICONS = {
   file: FileText,
   sparkles: Sparkles,
@@ -46,50 +46,18 @@ const FEATURE_ICONS = {
   clock: Clock,
 };
 
-function loadSavedPrefs() {
-  try {
-    const user = getStoredUser();
-    if (!user?.id) return {};
-    const key = `${PROFILE_PREFS_KEY}:user:${user.id}`;
-    const scoped = localStorage.getItem(key);
-    const recovered = (user.learningHistory?.recoveredProfileIds ?? []).map(id => `${PROFILE_PREFS_KEY}:user:${id}`)
-      .filter(storageKey => localStorage.getItem(storageKey) !== null);
-    if (recovered.length) {
-      const previous = Object.assign({}, ...[...recovered].reverse().map(storageKey => JSON.parse(localStorage.getItem(storageKey))));
-      const merged = { ...previous, ...JSON.parse(scoped || '{}') };
-      localStorage.setItem(key, JSON.stringify(merged));
-      recovered.forEach(storageKey => localStorage.removeItem(storageKey));
-      return merged;
-    }
-    if (scoped) return JSON.parse(scoped);
-    if (user.profileRestarted) return {};
-    const legacy = JSON.parse(localStorage.getItem(PROFILE_PREFS_KEY) || 'null');
-    if (legacy?.email?.toLowerCase() !== user.email?.toLowerCase() || !legacy?.email) return {};
-    localStorage.setItem(key, JSON.stringify(legacy));
-    localStorage.removeItem(PROFILE_PREFS_KEY);
-    return legacy;
-  } catch {
-    return {};
-  }
-}
+const loadSavedPrefs = () => readBrowserProfilePreferences(getStoredUser());
+const savePrefs = (patch) => saveBrowserProfilePreferences(getStoredUser(), patch);
 
-function savePrefs(patch) {
-  try {
-    const user = getStoredUser();
-    if (!user?.id) return;
-    const next = { ...loadSavedPrefs(), ...patch };
-    localStorage.setItem(`${PROFILE_PREFS_KEY}:user:${user.id}`, JSON.stringify(next));
-  } catch {
-    // Ignore storage failures
-  }
-}
-
-function TogglePreferenceRow({ Icon, label, enabled, onToggle }) {
+function TogglePreferenceRow({ Icon, label, description, enabled, disabled = false, onToggle }) {
   return (
     <div className="rounded-xl border border-slate-200/90 px-4 sm:px-5 py-4 flex items-center justify-between gap-4">
       <div className="flex items-center gap-3 text-xs sm:text-[13.5px] font-medium text-slate-600">
         <Icon className="w-4 h-4 text-slate-500 shrink-0" />
-        <span>{label}</span>
+        <div>
+          <span>{label}</span>
+          {description && <p className="mt-1 text-xs font-normal">{description}</p>}
+        </div>
       </div>
 
       <button
@@ -97,8 +65,9 @@ function TogglePreferenceRow({ Icon, label, enabled, onToggle }) {
         role="switch"
         aria-checked={enabled}
         aria-label={label}
+        disabled={disabled}
         onClick={onToggle}
-        className={`relative inline-flex h-5 w-9 shrink-0 items-center rounded-full transition-colors cursor-pointer ${
+        className={`relative inline-flex h-5 w-9 shrink-0 items-center rounded-full transition-colors cursor-pointer disabled:cursor-default disabled:opacity-60 ${
           enabled ? 'bg-[#0d5488]' : 'bg-slate-300'
         }`}
       >
@@ -433,9 +402,23 @@ export function ProfilePaymentHistorySection({ newOrderId }) {
 }
 
 export function ProfileSettingsSection() {
-  const saved = loadSavedPrefs();
-  const [audioPrivacy, setAudioPrivacy] = useState(saved.audioPrivacy ?? false);
-  const [displayDifficulty, setDisplayDifficulty] = useState(saved.displayDifficulty ?? true);
+  const user = useStoredAuthUser();
+  const audioPrivacy = user?.audioPrivacy !== false;
+  const [savingAudioPrivacy, setSavingAudioPrivacy] = useState(false);
+  const [audioPrivacyError, setAudioPrivacyError] = useState('');
+  const [displayDifficulty, setDisplayDifficulty] = useState(() => loadSavedPrefs().displayDifficulty ?? true);
+
+  async function toggleAudioPrivacy() {
+    setAudioPrivacyError('');
+    setSavingAudioPrivacy(true);
+    try {
+      await saveCommunityAudioPrivacy(!audioPrivacy);
+    } catch {
+      setAudioPrivacyError('Could not save audio privacy. Try again.');
+    } finally {
+      setSavingAudioPrivacy(false);
+    }
+  }
 
   return (
     <section className="bg-white rounded-2xl border border-slate-200/80 p-5 sm:p-7 shadow-2xs space-y-4">
@@ -443,13 +426,12 @@ export function ProfileSettingsSection() {
       <TogglePreferenceRow
         Icon={Mic}
         label="Audio Privacy Control"
+        description="Turn on to hide your speaking recordings and transcripts from other learners in Community Score."
         enabled={audioPrivacy}
-        onToggle={() => {
-          const next = !audioPrivacy;
-          setAudioPrivacy(next);
-          savePrefs({ audioPrivacy: next });
-        }}
+        disabled={!user?.id || savingAudioPrivacy}
+        onToggle={toggleAudioPrivacy}
       />
+      {audioPrivacyError && <p role="alert" className="text-sm text-rose-700">{audioPrivacyError}</p>}
       <TogglePreferenceRow
         Icon={BarChart2}
         label="Display Difficult Level (Practice Questions)"

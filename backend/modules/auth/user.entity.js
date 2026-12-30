@@ -17,6 +17,7 @@ export const User = new EntitySchema({
     profileAddress: { name: 'profile_address', type: 'varchar', length: 500, nullable: true, select: false },
     profilePhotoKey: { name: 'profile_photo_key', type: 'char', length: 36, nullable: true },
     profilePhoto: { name: 'profile_photo', type: 'mediumblob', nullable: true, select: false },
+    audioPrivacy: { name: 'audio_privacy', type: Boolean, nullable: true },
     role: { type: 'enum', enum: ['student', 'superadmin'], default: 'student' },
     websiteAdministrator: { name: 'website_administrator', type: Boolean, default: false },
     flaggedAt: { name: 'flagged_at', type: 'datetime', precision: 3, nullable: true },

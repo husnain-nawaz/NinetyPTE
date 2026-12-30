@@ -63,7 +63,7 @@ const addedColumns = {
   users: ['flagged_at', 'account_deleted_at', 'dashboard_restricted', 'dashboard_restricted_until',
     'student_restricted', 'student_restricted_until', 'moderation_version', 'session_version',
     'profile_address', 'profile_photo_key', 'profile_photo', 'website_administrator', 'profile_restarted',
-    'referrer_user_id', 'signup_referral_code', 'referral_code', 'referral_first_used_at', 'account_number_key'],
+    'referrer_user_id', 'signup_referral_code', 'referral_code', 'referral_first_used_at', 'account_number_key', 'audio_privacy'],
   user_profiles: ['dashboard_preferences_json'],
   questions: ['audio_url', 'image_url', 'image_type', 'video_url', 'prompt_document_json', 'published_tracks', 'core_inherited', 'core_link_draft'],
   media_assets: ['storage_path', 'original_name', 'trashed_at', 'purge_started_at', 'recording_origin_owner_id', 'recording_move_path'],
