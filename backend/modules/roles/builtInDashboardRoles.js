@@ -32,14 +32,34 @@ export const BUILT_IN_DASHBOARD_ROLES = [
     permissions: ['users', 'users.learning-content'],
   },
   {
+    key: 'learning-recovery-operator', name: 'Learning Recovery Operator',
+    description: 'Review deleted profiles, learning resets, and Support referrals. Process eligible recovery decisions.',
+    permissions: ['users', 'users.learning-recovery'],
+  },
+  {
     key: 'finance-viewer', name: 'Finance Viewer',
-    description: 'Review payments, voucher orders, discounts, redemptions, and subscription and mock pack purchase records.',
+    description: 'Review payment history, subscriptions, Pearson and mock vouchers, discounts, and redemptions.',
     permissions: ['users', 'users.billing', 'payments', 'vouchers', 'discounts'],
   },
   {
+    key: 'payment-verifier', name: 'Payment Verifier',
+    description: 'Review and confirm received payments for subscriptions, Pearson requests, and mock packs.',
+    permissions: ['payments', 'payments.confirm'],
+  },
+  {
     key: 'voucher-operator', name: 'Voucher Operator',
-    description: 'View voucher orders, issue vouchers, and edit eligible orders.',
+    description: 'Review both voucher types. Issue Pearson booking codes, edit Pearson orders, and manage supplier inventory.',
     permissions: ['vouchers', 'vouchers.manage'],
+  },
+  {
+    key: 'pearson-voucher-operator', name: 'Pearson Voucher Operator',
+    description: 'Manage Pearson exam requests, booking codes, and supplier inventory.',
+    permissions: ['vouchers.pearson', 'vouchers.pearson.manage'],
+  },
+  {
+    key: 'mock-voucher-reviewer', name: 'Mock Voucher Reviewer',
+    description: 'Review mock voucher allocations, package details, and usage.',
+    permissions: ['vouchers.mock'],
   },
   {
     key: 'discount-operator', name: 'Discount Operator',
@@ -48,8 +68,13 @@ export const BUILT_IN_DASHBOARD_ROLES = [
   },
   {
     key: 'question-editor', name: 'Question Editor',
-    description: 'Create and update Academic and Core practice questions, link shared questions, and generate audio.',
+    description: 'Draft, edit, publish, or unpublish Academic and Core practice questions, link Academic questions to Core, and manage question media.',
     permissions: ['questions'],
+  },
+  {
+    key: 'student-dashboard-editor', name: 'Student Dashboard Editor',
+    description: 'Manage student video guides, community links, and rotating sidebar banners.',
+    permissions: ['dashboard-content', 'sidebar-banners'],
   },
   {
     key: 'content-editor', name: 'Content Editor',

@@ -6,7 +6,7 @@ import { getRequiredQuestionTrack } from '../backend/modules/question-bank/quest
 import { isUserPracticeFolder } from '../backend/modules/media/practiceRecordingPaths.js';
 import { APEX_PANEL_NAME } from '../backend/shared/apexPanel.js';
 import { getBlogPagePath, getPublicCmsPagePath } from '../backend/shared/cmsPages.js';
-import { canEditDashboardPage, DASHBOARD_PERMISSIONS, hasDashboardPermission, hasMockCatalogPermission } from '../backend/shared/dashboardPermissions.js';
+import { canEditDashboardPage, DASHBOARD_PERMISSIONS, hasDashboardPermission, hasMockCatalogPermission, hasVoucherPermission } from '../backend/shared/dashboardPermissions.js';
 import { isPortalRestricted } from '../backend/shared/accountAccess.js';
 import { useStoredAuthUser } from '../frontend/src/hooks/useStoredAuthUser';
 import { normalizeAuditLogEntry, useNotify } from '../frontend/src/notifications';
@@ -97,12 +97,15 @@ export default function ApexPanel() {
   const user = useStoredAuthUser();
   const superAdmin = isSuperAdmin(user);
   const canAccessStudentPortal = !isPortalRestricted(user, 'student');
+  const canSeePearsonVouchers = hasVoucherPermission(user, 'pearson');
+  const canSeeMockVouchers = hasVoucherPermission(user, 'mock');
   const canUse = useCallback((permission) => {
     if (permission === 'mock-tests') return hasMockCatalogPermission(user, 'view');
+    if (permission === 'vouchers') return canSeePearsonVouchers || canSeeMockVouchers;
     if (DASHBOARD_VIEWS.get(permission) === null) return true;
     if (SUPER_ADMIN_VIEWS.has(permission)) return superAdmin;
     return hasDashboardPermission(user, DASHBOARD_VIEWS.get(permission) ?? permission);
-  }, [user, superAdmin]);
+  }, [user, superAdmin, canSeePearsonVouchers, canSeeMockVouchers]);
   const canSeeNotifications = canUse('notifications');
   const canSeeSummary = ['overview', 'questions'].some(canUse);
   const canSeeAiScoring = canUse('ai-scoring');
@@ -497,7 +500,8 @@ export default function ApexPanel() {
               <PaymentsPanel darkMode={darkMode} canRecycle={superAdmin} canConfirm={canUse('payments.confirm')} />
             )}
 
-            {activeView === 'vouchers' && <VouchersPanel canManage={canUse('vouchers.manage')} canRecycle={superAdmin} />}
+            {activeView === 'vouchers' && <VouchersPanel canSeePearson={canSeePearsonVouchers} canSeeMock={canSeeMockVouchers}
+              canManagePearson={hasVoucherPermission(user, 'managePearson')} canManageMock={superAdmin} canRecycle={superAdmin} />}
 
             {activeView === 'discounts' && (
               <Suspense fallback={<CyanBarsLoader label="Loading discounts" />}>

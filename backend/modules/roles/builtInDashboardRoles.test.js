@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { DASHBOARD_PERMISSIONS, hasDashboardPermission, hasMockCatalogPermission } from '../../shared/dashboardPermissions.js';
+import { DASHBOARD_PERMISSIONS, hasDashboardPermission, hasMockCatalogPermission, hasVoucherPermission } from '../../shared/dashboardPermissions.js';
 import { BUILT_IN_DASHBOARD_ROLES } from './builtInDashboardRoles.js';
 
 const member = (key) => ({ role: 'student', dashboardPermissions: BUILT_IN_DASHBOARD_ROLES.find((role) => role.key === key).permissions });
@@ -51,4 +51,29 @@ test('commerce operators have actions for their own feature and finance viewers 
   assert(hasDashboardPermission(vouchers, 'vouchers.manage'));
   assert(!hasDashboardPermission(vouchers, 'discounts.manage'));
   assert(!hasDashboardPermission(vouchers, 'payments'));
+});
+
+test('voucher access is scoped by type and still honors existing commerce assignments', () => {
+  const allowedActions = (user) => ['pearson', 'managePearson', 'mock'].filter(action => hasVoucherPermission(user, action));
+  assert.deepEqual(allowedActions(member('pearson-voucher-operator')), ['pearson', 'managePearson']);
+  assert.deepEqual(allowedActions(member('mock-voucher-reviewer')), ['mock']);
+  assert.deepEqual(allowedActions(member('voucher-operator')), ['pearson', 'managePearson', 'mock']);
+  assert.deepEqual(allowedActions(member('finance-viewer')), ['pearson', 'mock']);
+  assert.deepEqual(allowedActions({ role: 'student', dashboardPermissions: ['vouchers.manage', 'vouchers.pearson.manage'] }), []);
+  assert.deepEqual(allowedActions({ ...member('pearson-voucher-operator'), access: { dashboard: { restricted: true } } }), []);
+});
+
+test('new operational roles keep payment verification, recovery, and dashboard content separate', () => {
+  const payments = member('payment-verifier');
+  const recovery = member('learning-recovery-operator');
+  const content = member('student-dashboard-editor');
+  assert(hasDashboardPermission(payments, 'payments.confirm'));
+  assert(!hasDashboardPermission(payments, 'users.billing'));
+  assert(!hasDashboardPermission(member('finance-viewer'), 'payments.confirm'));
+  assert(hasDashboardPermission(recovery, 'users.learning-recovery'));
+  assert(!hasDashboardPermission(recovery, 'users.billing'));
+  assert(!hasDashboardPermission(member('support-agent'), 'users.learning-recovery'));
+  assert(hasDashboardPermission(content, 'dashboard-content'));
+  assert(hasDashboardPermission(content, 'sidebar-banners'));
+  assert(!hasDashboardPermission(content, 'promotions'));
 });

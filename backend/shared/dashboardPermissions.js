@@ -7,14 +7,17 @@ export const DASHBOARD_PERMISSIONS = [
   { id: 'users', label: 'Users', group: 'Accounts', description: 'Search current accounts and review profiles and learning history.', view: 'users' },
   { id: 'users.billing', label: 'User billing history', group: 'Accounts', requires: 'users', description: 'View user subscriptions, payments, and voucher codes from their profiles.' },
   { id: 'users.learning-content', label: 'User learning content', group: 'Accounts', requires: 'users', description: 'Review private responses, notes, recordings, and detailed feedback.' },
-  { id: 'users.learning-recovery', label: 'Review profile and learning recovery', group: 'Accounts', requires: 'users', view: 'recovery', description: 'View profile deletion and learning reset activity, review Support referrals, and restore or decline eligible accounts and learning history.' },
+  { id: 'users.learning-recovery', label: 'Manage profile and learning recovery', group: 'Accounts', requires: 'users', view: 'recovery', description: 'Review deleted profiles, learning resets, and Support referrals. Restore or decline eligible recovery requests.' },
   { id: 'users.support', label: 'Student support records', group: 'Accounts', requires: 'users', description: 'Review student portal tickets, issue reports, and notifications. Update ticket status.' },
   { id: 'users.mock-review', label: 'Review Mock Tests', group: 'Learning tools', requires: 'users', description: 'Review Academic and Core mock sessions, saved answers, scores, feedback, and issue reports from user profiles.' },
   { id: 'payments', label: 'View Payments', group: 'Commerce', description: 'View transaction details, reports, and archived transactions.', view: 'payments' },
-  { id: 'payments.confirm', label: 'Confirm payments', group: 'Commerce', requires: 'payments', description: 'Verify a received payment and activate the order, including any eligible referral reward.' },
+  { id: 'payments.confirm', label: 'Confirm payments', group: 'Commerce', requires: 'payments', description: 'Confirm received payments for subscriptions, Pearson requests, and mock packs. Confirmation applies any eligible referral reward.' },
   { id: 'referrals', label: 'View Referrals', group: 'Commerce', description: 'Review referral links, invited accounts, confirmed purchases, and reward days.', view: 'referrals' },
-  { id: 'vouchers', label: 'View Vouchers', group: 'Commerce', description: 'View current and archived voucher orders.', view: 'vouchers' },
-  { id: 'vouchers.manage', label: 'Issue and edit vouchers', group: 'Commerce', requires: 'vouchers', description: 'Create voucher orders and edit eligible existing orders.' },
+  { id: 'vouchers', label: 'View all vouchers', group: 'Commerce', description: 'View Pearson orders, supplier inventory, and mock voucher allocations.', view: 'vouchers' },
+  { id: 'vouchers.manage', label: 'Manage Pearson vouchers with full voucher view', group: 'Commerce', requires: 'vouchers', description: 'Issue Pearson booking codes, edit eligible orders, and add supplier inventory.' },
+  { id: 'vouchers.pearson', label: 'View Pearson vouchers', group: 'Commerce', description: 'View paid requests, issued Pearson booking codes, archived orders, and supplier inventory.' },
+  { id: 'vouchers.pearson.manage', label: 'Manage Pearson vouchers', group: 'Commerce', requires: 'vouchers.pearson', description: 'Find students, issue Pearson booking codes, edit eligible orders, and add supplier inventory.' },
+  { id: 'vouchers.mock', label: 'View mock vouchers', group: 'Commerce', description: 'Review mock voucher allocations, packages, status, and usage.' },
   { id: 'discounts', label: 'View Discounts', group: 'Commerce', description: 'View current and archived coupon codes and usage.', view: 'discounts' },
   { id: 'discounts.manage', label: 'Create and edit discounts', group: 'Commerce', requires: 'discounts', description: 'Create and edit coupons and pause or enable them.' },
   { id: 'discounts.redeem', label: 'Record discount redemptions', group: 'Commerce', requires: 'discounts', description: 'Record confirmed coupon uses and void incorrect records with a reason.' },
@@ -28,7 +31,7 @@ export const DASHBOARD_PERMISSIONS = [
   { id: 'dashboard-content', label: 'Videos and community links', group: 'Learning tools', description: 'Manage video guides and student community links.', view: 'dashboard-content' },
   { id: 'power-seo', label: 'Power SEO', group: 'Marketing and SEO', description: 'Preview public pages and review search, social, and audit results.', view: 'power-seo' },
   { id: 'power-seo.edit', label: 'Edit SEO settings', group: 'Marketing and SEO', requires: 'power-seo', description: 'Edit page SEO and manage website redirects.' },
-  { id: 'questions', label: 'Practice Question Bank', group: 'Learning tools', description: 'Browse, create, and edit questions, link shared questions, and generate audio.', view: 'questions' },
+  { id: 'questions', label: 'Practice Question Bank', group: 'Learning tools', description: 'Create drafts, publish and edit Academic and Core questions, link Academic questions to Core, and upload or generate question media.', view: 'questions' },
   { id: 'questions.delete', label: 'Delete and unlink questions', group: 'Learning tools', requires: 'questions', description: 'Unlink shared questions and delete, restore, or permanently remove saved questions.' },
   { id: 'mock-tests', label: 'Manage Mock Tests', group: 'Learning tools', description: 'Build drafts, preview questions, publish tests, and manage student catalog order.', view: 'mock-tests' },
   { id: 'mock-tests.author', label: 'Author mock drafts', group: 'Learning tools', description: 'Generate, assemble, edit, and preview drafts using eligible Question Bank questions.' },
@@ -65,6 +68,16 @@ export const MOCK_CATALOG_PERMISSIONS = {
 
 export function hasMockCatalogPermission(user, action) {
   return MOCK_CATALOG_PERMISSIONS[action].some((permission) => hasDashboardPermission(user, permission));
+}
+
+export const VOUCHER_PERMISSIONS = {
+  pearson: ['vouchers', 'vouchers.pearson'],
+  managePearson: ['vouchers.manage', 'vouchers.pearson.manage'],
+  mock: ['vouchers', 'vouchers.mock'],
+};
+
+export function hasVoucherPermission(user, action) {
+  return VOUCHER_PERMISSIONS[action].some(permission => hasDashboardPermission(user, permission));
 }
 
 export function getPortalHomePath(user) {

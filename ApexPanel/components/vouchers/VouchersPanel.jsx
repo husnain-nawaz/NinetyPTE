@@ -92,9 +92,11 @@ function PearsonNavigation({ inventoryOpen, setInventoryOpen }) {
   </nav>;
 }
 
-export default function VouchersPanel({ canManage, canRecycle }) {
-  const [view, setView] = useState('pearson');
+export default function VouchersPanel({ canSeePearson, canSeeMock, canManagePearson, canManageMock, canRecycle }) {
+  const [selectedType, setSelectedType] = useState('pearson');
   const [inventoryOpen, setInventoryOpen] = useState(false);
+  const showPearson = canSeePearson && (selectedType === 'pearson' || !canSeeMock);
+  const showMock = canSeeMock && !showPearson;
   return <div className="min-w-0 space-y-4 sm:space-y-5">
     <header className="flex items-center gap-3">
       <span className="grid size-11 shrink-0 place-items-center rounded-2xl border border-theme-primary/20 bg-theme-accent-soft text-theme-secondary dark:bg-white/5 dark:text-theme-dark-accent">
@@ -103,19 +105,19 @@ export default function VouchersPanel({ canManage, canRecycle }) {
       <ApexPanelPageHeading className="text-2xl font-extrabold tracking-tight text-slate-950 sm:text-3xl dark:text-white">Vouchers</ApexPanelPageHeading>
     </header>
     <nav aria-label="Voucher type" className="grid grid-cols-2 gap-2 sm:gap-3">
-      <VoucherTypeButton selected={view === 'pearson'} onClick={() => setView('pearson')} icon={GraduationCap}
-        label="Pearson Exam Vouchers" description="Official exam bookings" />
-      <VoucherTypeButton selected={view === 'mock'} onClick={() => setView('mock')} icon={ClipboardList}
-        label="Mock Test Vouchers" description="Practice test access" />
+      {canSeePearson && <VoucherTypeButton selected={showPearson} onClick={() => setSelectedType('pearson')} icon={GraduationCap}
+        label="Pearson Exam Vouchers" description="Official exam bookings" />}
+      {canSeeMock && <VoucherTypeButton selected={showMock} onClick={() => setSelectedType('mock')} icon={ClipboardList}
+        label="Mock Test Vouchers" description="Practice test access" />}
     </nav>
     <div className="overflow-hidden rounded-[1.25rem] border border-slate-200 bg-white shadow-sm dark:border-zinc-800 dark:bg-[#14171c]">
-      {view === 'pearson' && <div className="border-b border-slate-100 px-4 sm:px-5 dark:border-zinc-800">
+      {showPearson && <div className="border-b border-slate-100 px-4 sm:px-5 dark:border-zinc-800">
         <PearsonNavigation inventoryOpen={inventoryOpen} setInventoryOpen={setInventoryOpen} />
       </div>}
-      {view === 'pearson' ? inventoryOpen
-        ? <CommerceRecordsPanel key="inventory" definition={pearsonStock} Editor={PearsonStockEditor} Details={InventoryDetails} canManage={canManage} />
-        : <CommerceRecordsPanel key="pearson" definition={pearsonOrders} Editor={VoucherEditor} Details={PearsonDetails} canManage={canManage} canRecycle={canRecycle} />
-        : <CommerceRecordsPanel key="mock" definition={mockVouchers} Editor={MockGrantEditor} Details={MockDetails} canManage={canRecycle} />}
+      {showPearson && (inventoryOpen
+        ? <CommerceRecordsPanel key="inventory" definition={pearsonStock} Editor={PearsonStockEditor} Details={InventoryDetails} canManage={canManagePearson} />
+        : <CommerceRecordsPanel key="pearson" definition={pearsonOrders} Editor={VoucherEditor} Details={PearsonDetails} canManage={canManagePearson} canRecycle={canRecycle} />)}
+      {showMock && <CommerceRecordsPanel key="mock" definition={mockVouchers} Editor={MockGrantEditor} Details={MockDetails} canManage={canManageMock} />}
     </div>
   </div>;
 }

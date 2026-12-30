@@ -1,6 +1,7 @@
 import { Router } from 'express';
 import { asyncHandler, sendError, sendSuccess } from '../../shared/apiResponse.js';
 import { readCommerceRecordId } from '../../shared/commerceRecords.js';
+import { VOUCHER_PERMISSIONS } from '../../shared/dashboardPermissions.js';
 import { registerCommerceRecycleRoutes } from '../../shared/registerCommerceRecycleRoutes.js';
 import { requireDashboardPermission, requireStudentPortal, requireSuperAdmin } from '../auth/auth.middleware.js';
 import { writeAdminAuditLog } from '../logs/logs.model.js';
@@ -9,8 +10,9 @@ import { grantMockVoucherPack, listMockVoucherRecords, listStudentMockVouchers, 
 import { searchVoucherStudents } from './voucherRecords.js';
 
 const vouchersRouter = Router();
-const manageVouchers = requireDashboardPermission('vouchers.manage');
-const readVouchers = requireDashboardPermission('vouchers');
+const managePearson = requireDashboardPermission(...VOUCHER_PERMISSIONS.managePearson);
+const readPearson = requireDashboardPermission(...VOUCHER_PERMISSIONS.pearson);
+const readMock = requireDashboardPermission(...VOUCHER_PERMISSIONS.mock);
 
 function privateRoute(handler) {
   return asyncHandler((req, res) => {
@@ -32,20 +34,20 @@ const saveVoucher = privateRoute(async (req, res) => {
   return sendSuccess(res, order, 'Voucher order saved.', creating ? 201 : 200);
 });
 
-vouchersRouter.post('/admin/voucher-orders', manageVouchers, saveVoucher);
-vouchersRouter.patch('/admin/voucher-orders/:id', manageVouchers, saveVoucher);
+vouchersRouter.post('/admin/voucher-orders', managePearson, saveVoucher);
+vouchersRouter.patch('/admin/voucher-orders/:id', managePearson, saveVoucher);
 registerCommerceRecycleRoutes(vouchersRouter, { path: '/admin/voucher-orders', dbKey: 'billing', table: 'exam_voucher_orders' });
 
-vouchersRouter.get('/admin/voucher-orders', readVouchers, privateRoute(async (req, res) => sendSuccess(res, await listExamVoucherOrders(req.query))));
-vouchersRouter.get('/admin/voucher-students', manageVouchers, privateRoute(async (req, res) => sendSuccess(res, await searchVoucherStudents(req.query.search))));
-vouchersRouter.get('/admin/pearson-stock', readVouchers, privateRoute(async (req, res) => sendSuccess(res, await listPearsonStock(req.query))));
-vouchersRouter.post('/admin/pearson-stock', manageVouchers, privateRoute(async (req, res) => {
+vouchersRouter.get('/admin/voucher-orders', readPearson, privateRoute(async (req, res) => sendSuccess(res, await listExamVoucherOrders(req.query))));
+vouchersRouter.get('/admin/voucher-students', managePearson, privateRoute(async (req, res) => sendSuccess(res, await searchVoucherStudents(req.query.search))));
+vouchersRouter.get('/admin/pearson-stock', readPearson, privateRoute(async (req, res) => sendSuccess(res, await listPearsonStock(req.query))));
+vouchersRouter.post('/admin/pearson-stock', managePearson, privateRoute(async (req, res) => {
   const stock = await createPearsonStock(req.body || {}, req.user.id);
   audit(req, 'add_pearson_voucher_stock', 'exam_voucher_stock', stock.id);
   return sendSuccess(res, stock, 'Pearson voucher added to inventory.', 201);
 }));
 
-vouchersRouter.get('/admin/mock-vouchers', readVouchers, privateRoute(async (req, res) => sendSuccess(res, await listMockVoucherRecords(req.query))));
+vouchersRouter.get('/admin/mock-vouchers', readMock, privateRoute(async (req, res) => sendSuccess(res, await listMockVoucherRecords(req.query))));
 vouchersRouter.post('/admin/mock-vouchers/grant', requireSuperAdmin, privateRoute(async (req, res) => {
   const allocation = await grantMockVoucherPack(req.user.id, req.body || {});
   if (!allocation.alreadyAllocated) audit(req, 'grant_mock_vouchers', 'users', allocation.userId, { count: allocation.count });

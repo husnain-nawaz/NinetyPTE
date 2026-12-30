@@ -321,6 +321,7 @@ export default function RolesPanel({ darkMode }) {
                 <li>Moderate accounts, end sign-in sessions, and view security history.</li>
                 <li>Change website theme, favicon, search engine visibility, or sign-up settings.</li>
                 <li>Delete, restore, or permanently remove payments, voucher orders, and discounts.</li>
+                <li>Manually allocate or revoke mock test vouchers. A Payment Verifier can issue paid mock vouchers by confirming the purchase.</li>
                 <li>Export question banks and review webhook logs.</li>
               </ul>
             </details>}
