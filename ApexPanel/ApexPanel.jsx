@@ -51,6 +51,7 @@ import './apexPanelActions.css';
 
 const EMPTY_SUMMARY = { academic: [], core: [], combined: [] };
 const DiscountsPanel = lazy(() => import('./components/discounts/DiscountsPanel'));
+const ContactInboxPanel = lazy(() => import('./components/contact-inbox/ContactInboxPanel'));
 const SUPER_ADMIN_VIEWS = new Set(['roles', 'profile', 'theme']);
 const DASHBOARD_VIEWS = new Map([
   ['settings', null],
@@ -473,6 +474,9 @@ export default function ApexPanel() {
             {activeView === 'profile' && <ApexPanelProfile key={user.id} />}
             {activeView === 'roles' && <RolesPanel darkMode={darkMode} />}
             {activeView === 'support' && <SupportPanel isAdmin={superAdmin} canRecover={canUse('recovery')} />}
+            {activeView === 'contact-us' && <Suspense fallback={<div role="status" className="px-1 py-2 text-sm">Loading Contact Us…</div>}>
+              <ContactInboxPanel canPurge={canUse('contact-us.purge')} />
+            </Suspense>}
             {activeView === 'recovery' && <LearningRecoveryPanel canSeeBilling={canUse('users.billing')} />}
             {activeView === 'settings' && <SettingsPanel canUse={canUse} canManageWebsite={superAdmin} canManageAdministrators={user.isWebsiteOwner} sidebarCollapsed={sidebarCollapsed}
               onSidebarChange={setSidebarCollapsed} onSelectView={setActiveView} />}

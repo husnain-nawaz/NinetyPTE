@@ -9,7 +9,7 @@ import { JobApplicationRecycleBin, JobApplications, JobApplicationUpdates, JobBo
 import { AdminAuditLogs, AuthSecurityLogs, ApiWebhookLogs } from '../modules/logs/logs.entities.js';
 import { MediaAssets } from '../modules/media/media.entities.js';
 import { MockBlueprints, MockSessions, MockResponses, MockScoreReports, MockIssueReports } from '../modules/mock-tests/mockTests.entities.js';
-import { UserNotifications, ContactMessages, SupportTickets } from '../modules/notifications/notifications.entities.js';
+import { UserNotifications, ContactMessages, ContactMessageEvents, SupportTickets } from '../modules/notifications/notifications.entities.js';
 import { PaymentTransactions } from '../modules/payments/payments.entities.js';
 import { PracticeAttempts, PracticeNotes, PracticeVocabWords, CommunityAnswers, CommunityReplies, QuestionIssueReports, QuestionAppearances, VoicePitchResults } from '../modules/practice/practice.entities.js';
 import { ReferralProfiles, ReferralEvents, InstituteSalesLeads } from '../modules/promo/promo.entities.js';
@@ -34,7 +34,7 @@ export const entitiesByDatabase = {
   media: [MediaAssets],
   mockCatalog: [MockBlueprints],
   mocks: [MockSessions, MockResponses, MockScoreReports, MockIssueReports],
-  notify: [UserNotifications, ContactMessages, SupportTickets],
+  notify: [UserNotifications, ContactMessages, ContactMessageEvents, SupportTickets],
   practice: [PracticeAttempts, PracticeNotes, PracticeVocabWords, CommunityAnswers, CommunityReplies, QuestionIssueReports, QuestionAppearances, VoicePitchResults],
   promo: [ReferralProfiles, ReferralEvents, PromoCoupons, DiscountCodeReservations, DiscountRedemptions, SystemDiscountOffers, InstituteSalesLeads],
   qAcad: [Questions, QuestionBankTags, QuestionRecycleBin],

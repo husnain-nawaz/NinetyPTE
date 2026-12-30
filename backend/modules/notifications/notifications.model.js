@@ -3,10 +3,10 @@ import { ensureTables } from '../../database/schema.js';
 import { getDataSource } from '../../config/database.js';
 
 /**
- * Ensures notifications, contact messages, and support tickets tables exist in `u340392193_npte_notify`.
+ * Ensures the notifications and student support ticket tables exist.
  */
 export async function ensureNotificationTables() {
-  await ensureTables('notify', ['user_notifications', 'contact_messages', 'support_tickets']);
+  await ensureTables('notify', ['user_notifications', 'support_tickets']);
 }
 
 export async function listUserNotifications(userId) {
@@ -28,17 +28,4 @@ export async function markNotificationRead(userId, notificationId) {
   const source = await getDataSource('notify');
   await source.getRepository('user_notifications').update(scalarFields({ id: notificationId, user_id: userId }), { is_read: 1 });
   return { updated: true };
-}
-
-export async function createContactMessage(payload) {
-  const source = await getDataSource('notify');
-  const res = await source.createQueryBuilder().insert().into('contact_messages')
-    .values(scalarFields({
-      name: payload.name,
-      email: payload.email,
-      subject: payload.subject || 'Website Inquiry',
-      message: payload.message,
-    }))
-    .updateEntity(false).execute();
-  return { messageId: res.raw.insertId };
 }

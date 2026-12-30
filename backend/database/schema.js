@@ -77,6 +77,7 @@ const addedColumns = {
   user_subscriptions: [],
   ui_controls: ['recycle_bin_json'],
   dashboard_roles: ['trashed_at', 'system_key'],
+  contact_messages: ['phone', 'category', 'staff_note', 'trashed_at', 'revision', 'submission_key'],
   support_cases: ['retention_state', 'trashed_at', 'trash_reason', 'agent_bin_dismissals', 'reason_code'],
   support_case_events: ['activity_class'],
   job_resumes: ['country_code', 'flat_storage', 'purge_requested_at'],
@@ -125,7 +126,7 @@ export async function ensureTables(dbKey, names) {
           if (error.code !== 'ER_DUP_FIELDNAME') throw error;
         }
       }
-      if (name === 'users' || name === 'payment_confirmations' || name === 'exam_voucher_orders') {
+      if (['users', 'payment_confirmations', 'exam_voucher_orders', 'contact_messages'].includes(name)) {
         for (const index of table.indices) {
           if (existing.indices.some(({ name }) => name === index.name)) continue;
           try {
@@ -133,6 +134,16 @@ export async function ensureTables(dbKey, names) {
           } catch (error) {
             if (error.code !== 'ER_DUP_KEYNAME') throw error;
           }
+        }
+      }
+      if (name === 'contact_messages') {
+        const current = existing.findColumnByName('status').enum;
+        const statuses = table.findColumnByName('status').enum;
+        if (current.join(',') !== statuses.join(',')) {
+          if (!current.every((status, index) => status === statuses[index])) {
+            throw new Error('Unexpected contact message status enum.');
+          }
+          await runner.query(`ALTER TABLE contact_messages MODIFY status ENUM(${statuses.map(status => `'${status}'`).join(',')}) NOT NULL DEFAULT 'new'`);
         }
       }
       if (name === 'support_case_events' && !existing.indices.some(({ name }) => name === 'idx_support_event_author_date')) {

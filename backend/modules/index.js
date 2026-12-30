@@ -10,6 +10,7 @@ import mediaRouter from './media/media.routes.js';
 import learningDataRouter from './learning-data/learningData.routes.js';
 import mockTestsRouter from './mock-tests/mockTests.routes.js';
 import notificationsRouter from './notifications/notifications.routes.js';
+import { contactInboxRouter } from './notifications/contactMessages.routes.js';
 import practiceRouter from './practice/practice.routes.js';
 import promoRouter from './promo/promo.routes.js';
 import questionBankRouter from './question-bank/questionBank.routes.js';
@@ -38,6 +39,7 @@ apiRouter.use('/learning-data', learningDataRouter);
 apiRouter.use('/billing', billingRouter);
 apiRouter.use('/promo', promoRouter);
 apiRouter.use('/notifications', notificationsRouter);
+apiRouter.use('/contact-messages', contactInboxRouter);
 apiRouter.use('/logs', logsRouter);
 
 export default apiRouter;

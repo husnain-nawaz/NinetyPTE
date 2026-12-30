@@ -4,8 +4,8 @@ import { requireStudentPortal } from '../auth/auth.middleware.js';
 import { listRecruitmentNotifications, updateRecruitmentNotifications } from '../jobs/recruitment.model.js';
 import { listVoucherNotifications, updateVoucherNotifications } from '../vouchers/voucherNotifications.model.js';
 import { readCommerceRecordId } from '../../shared/commerceRecords.js';
+import { submitContactMessage } from './contactMessages.routes.js';
 import {
-  createContactMessage,
   ensureNotificationTables,
   listUserNotifications,
   markNotificationRead,
@@ -64,17 +64,6 @@ notificationsRouter.patch(
   })
 );
 
-notificationsRouter.post(
-  '/contact',
-  asyncHandler(async (req, res) => {
-    const { name, email, message } = req.body || {};
-    if (!name || !email || !message) {
-      return sendError(res, 'name, email, and message are required.', 400);
-    }
-    await ensureNotificationTables();
-    const created = await createContactMessage(req.body);
-    return sendSuccess(res, created, 'Submitted contact inquiry', 201);
-  })
-);
+notificationsRouter.post('/contact', ...submitContactMessage);
 
 export default notificationsRouter;

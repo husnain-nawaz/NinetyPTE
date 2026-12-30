@@ -11,6 +11,7 @@ import { ensureMockPreparationFolders, removeEmptyLegacyImageFolder } from '../m
 import { ensureMockTestTables } from '../modules/mock-tests/mockTests.model.js';
 import { catalogSource } from '../modules/mock-tests/mockTestDrafts.model.js';
 import { ensureNotificationTables } from '../modules/notifications/notifications.model.js';
+import { ensureContactTables } from '../modules/notifications/contactMessages.model.js';
 import { ensurePracticeTables } from '../modules/practice/practice.model.js';
 import { ensurePromoTables } from '../modules/promo/promo.model.js';
 import { ensureQuestionBankTables } from '../modules/question-bank/questionBank.model.js';
@@ -50,6 +51,7 @@ export async function initializeDatabase({ force = false } = {}) {
       ['billing', ensureBillingTables],
       ['promo', ensurePromoTables],
       ['notify', ensureNotificationTables],
+      ['contact inbox', ensureContactTables],
       ['logs', ensureLogTables],
     ];
 

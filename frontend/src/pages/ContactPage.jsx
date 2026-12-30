@@ -1,45 +1,17 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { PUBLIC_SUPPORT_EMAIL, SAMPLE_WHATSAPP_NUMBER } from '../data/publicContactData';
-import { 
-  Headphones, 
-  MessageSquare, 
-  Percent, 
-  ChevronRight, 
-  Send, 
-  CheckCircle2, 
-  ExternalLink,
-  Users,
-  Smartphone,
-  ShieldCheck,
-  Building2,
-  HelpCircle,
-  Clock,
-  Sparkles
-} from 'lucide-react';
+import { ChevronRight, Headphones, MessageSquare, Percent } from 'lucide-react';
+import ContactSupportForm from './ContactSupportForm';
 
 export default function ContactPage() {
-  const [activeModal, setActiveModal] = useState(null); // null | 'message' | 'sales'
-  
-  // Support Form State
-  const [supportForm, setSupportForm] = useState({
-    name: '',
-    email: '',
-    phone: '',
-    category: 'PTE Academic Support',
-    message: ''
-  });
-  const [supportSubmitted, setSupportSubmitted] = useState(false);
+  const [formOpen, setFormOpen] = useState(false);
+  const supportButton = useRef(null);
 
-  const handleSupportSubmit = (e) => {
-    e.preventDefault();
-    setSupportSubmitted(true);
-    setTimeout(() => {
-      setSupportSubmitted(false);
-      setActiveModal(null);
-      setSupportForm({ name: '', email: '', phone: '', category: 'PTE Academic Support', message: '' });
-    }, 3500);
-  };
+  function closeForm() {
+    setFormOpen(false);
+    supportButton.current?.focus();
+  }
 
   return (
     <div className="min-h-screen bg-white text-slate-800 font-sans relative selection:bg-cyan-500 selection:text-white">
@@ -111,7 +83,11 @@ export default function ContactPage() {
 
               <div>
                 <button
-                  onClick={() => setActiveModal(activeModal === 'message' ? null : 'message')}
+                  ref={supportButton}
+                  type="button"
+                  onClick={() => setFormOpen((previous) => !previous)}
+                  aria-controls="contact-support-form"
+                  aria-expanded={formOpen}
                   className="inline-flex items-center gap-1 px-5 py-2.5 rounded-full bg-[#00c2cb] hover:bg-[#00a8b5] text-white font-extrabold text-xs shadow-xs transition active:scale-95 cursor-pointer"
                 >
                   <span>Get Support</span>
@@ -149,80 +125,7 @@ export default function ContactPage() {
 
           </div>
 
-          {/* Expandable Support Query Form when "Leave a Message" clicked */}
-          {activeModal === 'message' && (
-            <div className="mt-8 bg-slate-50 rounded-3xl p-6 sm:p-8 border border-cyan-200/90 shadow-lg max-w-2xl mx-auto animate-in fade-in slide-in-from-top-2">
-              <div className="flex items-center justify-between mb-4">
-                <h4 className="text-base font-extrabold text-slate-900">Send us your support query</h4>
-                <button onClick={() => setActiveModal(null)} className="text-slate-400 hover:text-slate-600 font-bold text-sm">✕</button>
-              </div>
-
-              {supportSubmitted ? (
-                <div className="p-4 rounded-2xl bg-emerald-100 text-emerald-800 text-xs font-bold text-center">
-                  ✓ Thank you! Your support ticket has been received. Our team will get back to you within 2 business hours.
-                </div>
-              ) : (
-                <form onSubmit={handleSupportSubmit} className="space-y-3 text-xs">
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                    <input
-                      type="text"
-                      required
-                      placeholder="Your Name*"
-                      value={supportForm.name}
-                      onChange={(e) => setSupportForm({ ...supportForm, name: e.target.value })}
-                      className="p-2.5 rounded-xl border border-slate-200 focus:border-cyan-500 focus:outline-hidden bg-white"
-                    />
-                    <input
-                      type="email"
-                      required
-                      placeholder="Your Email Address*"
-                      value={supportForm.email}
-                      onChange={(e) => setSupportForm({ ...supportForm, email: e.target.value })}
-                      className="p-2.5 rounded-xl border border-slate-200 focus:border-cyan-500 focus:outline-hidden bg-white"
-                    />
-                  </div>
-
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                    <input
-                      type="tel"
-                      placeholder="Phone / WhatsApp (Optional)"
-                      value={supportForm.phone}
-                      onChange={(e) => setSupportForm({ ...supportForm, phone: e.target.value })}
-                      className="p-2.5 rounded-xl border border-slate-200 focus:border-cyan-500 focus:outline-hidden bg-white"
-                    />
-                    <select
-                      value={supportForm.category}
-                      onChange={(e) => setSupportForm({ ...supportForm, category: e.target.value })}
-                      className="p-2.5 rounded-xl border border-slate-200 focus:border-cyan-500 focus:outline-hidden bg-white text-slate-700"
-                    >
-                      <option value="PTE Academic Support">PTE Academic Support</option>
-                      <option value="PTE Core Support">PTE Core Support</option>
-                      <option value="PTE Voucher Support">PTE Voucher Support</option>
-                      <option value="Mock Test & AI Scoring">Mock Test & AI Scoring</option>
-                      <option value="Account & Billing">Account & Billing</option>
-                      <option value="Other Inquiries">Other Inquiries</option>
-                    </select>
-                  </div>
-
-                  <textarea
-                    rows={3}
-                    required
-                    placeholder="How can we help you? Describe your question or issue in detail..."
-                    value={supportForm.message}
-                    onChange={(e) => setSupportForm({ ...supportForm, message: e.target.value })}
-                    className="w-full p-2.5 rounded-xl border border-slate-200 focus:border-cyan-500 focus:outline-hidden bg-white resize-none"
-                  />
-
-                  <button
-                    type="submit"
-                    className="w-full py-3 rounded-full bg-slate-900 hover:bg-cyan-600 text-white font-extrabold text-xs shadow-md transition"
-                  >
-                    Submit Query
-                  </button>
-                </form>
-              )}
-            </div>
-          )}
+          <ContactSupportForm open={formOpen} onClose={closeForm} />
 
         </div>
       </section>
