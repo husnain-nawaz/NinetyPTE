@@ -231,22 +231,25 @@ export async function listCommunityScores({ track, taskSlug, questionId, viewerI
   const authors = await auth.getRepository(User).find({ select: { id: true, name: true, role: true, audioPrivacy: true },
     where: { id: In(result.items.map(row => Number(row.userId))), deletedAt: IsNull() } });
   const accounts = new Map(authors.map(account => [account.id, account]));
+  const isSpeaking = skill === 'speaking';
   const items = await Promise.all(result.items.map(async row => {
     const author = accounts.get(Number(row.userId));
     if (!author) return null;
     const stats = parseJsonColumn(row.breakdown, {}) || {};
     const [reviewKey, review] = communityReview(skill, taskSlug, stats);
     const own = Number(viewerId) === Number(row.userId);
-    const shareResponse = skill === 'speaking'
-      ? !own && author.audioPrivacy === false && Boolean(await getOwnedVoiceAssetKey(row.recordingUrl, author.id, { forCommunity: true }))
+    const shareResponse = isSpeaking
+      ? author.audioPrivacy !== true
       : Number(row.responseShared) === 1 && Boolean(review);
     const responseVisible = own || shareResponse;
+    const recordingVisible = responseVisible && (own || !isSpeaking ||
+      Boolean(await getOwnedVoiceAssetKey(row.recordingUrl, author.id, { forCommunity: true })));
     const durationSeconds = stats.writing?.durationSeconds ?? stats.durationSeconds;
     const breakdown = own ? stats : {
       scoredSkills: rule.skills,
       durationSeconds: Number.isFinite(durationSeconds) ? durationSeconds : undefined,
       ...(Number.isFinite(stats.writtenSummary?.readingScore) && { writtenSummary: { readingScore: stats.writtenSummary.readingScore } }),
-      ...(shareResponse && (skill === 'speaking' ? {
+      ...(shareResponse && (isSpeaking ? {
         detectedTranscript: stats.detectedTranscript, waveformBars: stats.waveformBars, speechTokens: stats.speechTokens,
         wordStats: stats.wordStats, comparisonMode: stats.comparisonMode,
       } : { [reviewKey]: review })),
@@ -254,8 +257,8 @@ export async function listCommunityScores({ track, taskSlug, questionId, viewerI
     return { id: row.id, author: accountDisplayName(author), overallScore: row.overallScore, createdAt: row.createdAt, track, taskSlug, skill,
       contentScore: row.contentScore, pronunciationScore: row.pronunciationScore, fluencyScore: row.fluencyScore,
       grammarScore: row.grammarScore, spellingScore: row.spellingScore, vocabularyScore: row.vocabularyScore,
-      feedbackSummary: own || (shareResponse && reviewKey === 'writing') ? row.feedbackSummary : undefined,
-      recordingUrl: responseVisible ? row.recordingUrl : undefined,
+      feedbackSummary: own || (shareResponse && (isSpeaking || reviewKey === 'writing')) ? row.feedbackSummary : undefined,
+      recordingUrl: recordingVisible ? row.recordingUrl : undefined,
       communityResponsePrivate: !responseVisible, communityScoreCards: scoreCards(review, skill, row.overallScore, rule),
       communityAnswerKey: responseVisible ? undefined : publicAnswerKey(reviewKey, review), breakdown,
     };
@@ -265,7 +268,10 @@ export async function listCommunityScores({ track, taskSlug, questionId, viewerI
 
 export async function isCommunityRecordingShared(fileUrl, ownerId) {
   const auth = await getDataSource('auth');
-  if (!await auth.getRepository(User).existsBy({ id: ownerId, deletedAt: IsNull(), audioPrivacy: false })) return false;
+  const owner = await auth.getRepository(User).findOne({
+    where: { id: ownerId, deletedAt: IsNull() }, select: { id: true, audioPrivacy: true },
+  });
+  if (!owner || owner.audioPrivacy === true) return false;
   const source = await getDataSource('aiEval');
   const shared = await source.getRepository('ai_evaluations').createQueryBuilder('e').select('e.id', 'id')
     .where("e.source_type = 'practice' AND e.skill = 'speaking' AND e.community_score_state = 'listed' AND e.recording_url = :fileUrl AND e.user_id = :ownerId", { fileUrl, ownerId })

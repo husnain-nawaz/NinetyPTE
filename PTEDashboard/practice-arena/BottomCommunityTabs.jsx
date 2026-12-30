@@ -912,7 +912,7 @@ export default function BottomCommunityTabs({
                       <ScoreButtons item={item} taskMeta={taskMeta}
                         onOpen={() => setAiScorePreview(buildModalPayload(taskMeta, activeQuestion, item))} />
                       <div className="flex items-center gap-2 text-slate-400 text-xs ml-auto">
-                        {isSpeaking && item.audioUrl && <button type="button" aria-label="Listen to recording"
+                        {isSpeaking && !item.communityResponsePrivate && item.audioUrl && <button type="button" aria-label="Listen to recording"
                           aria-expanded={openRecording === item.id} className="p-1 hover:text-[#1db3a8] cursor-pointer"
                           onClick={() => setOpenRecording(openRecording === item.id ? null : item.id)}>
                           <Headphones className="size-5" />
@@ -939,7 +939,7 @@ export default function BottomCommunityTabs({
                       </div>
                     </div>
 
-                    {isSpeaking && item.audioUrl && openRecording === item.id && (
+                    {isSpeaking && !item.communityResponsePrivate && item.audioUrl && openRecording === item.id && (
                       <div className="mt-3">
                         <AudioWaveformPlayer
                           bufferRecording
@@ -1156,7 +1156,7 @@ export default function BottomCommunityTabs({
             </div>
             <h3 className="text-xl font-extrabold text-slate-900">{showAnswerLink ? 'Answer Link Generated' : 'Community Score'}</h3>
             <p className="text-xs sm:text-sm font-semibold text-slate-700 max-w-sm mx-auto leading-relaxed">
-              {isSpeaking ? 'Audio Privacy Control in Profile Settings determines who can hear your recordings in Community Score.' : canManageCommunityScore
+              {isSpeaking ? 'Audio Privacy Control in Profile Settings determines who can see your speaking response and AI feedback in Community Score.' : canManageCommunityScore
                 ? 'Community Score shows your display name and score for listed attempts. You can choose to share your answer details too.'
                 : 'By sharing this, you are allowing others to access this score report with all your recorded responses.'}
             </p>

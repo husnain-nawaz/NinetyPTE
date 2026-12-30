@@ -568,69 +568,72 @@ export default function ScoreAnalysisModal({ taskMeta, row, onClose, children })
                 </div>
 
                 <div className="p-4 text-xs sm:text-[13px] leading-relaxed text-slate-600 space-y-3">
-                  {row.communityResponsePrivate && <p>Recording and transcript are private.</p>}
-                  {row.detectedTranscript && !row.plainTranscript && (
-                    <p>
-                      {row.comparisonMode === 'word-order' && <span className="font-semibold">What you said </span>}
-                      {pronounceableWords(row.detectedTranscript)}
-                    </p>
-                  )}
-
-                  {row.speechTokens?.length > 0 && (
+                  {row.communityResponsePrivate ? <p>Response is private.</p> : (
                     <>
-                      {row.comparisonMode === 'word-order' && row.wordStats?.matched != null && (
-                        <p className="font-semibold">{row.wordStats.matched} / {row.wordStats.total} words matched in order</p>
+                      {row.detectedTranscript && !row.plainTranscript && (
+                        <p>
+                          {row.comparisonMode === 'word-order' && <span className="font-semibold">What you said </span>}
+                          {pronounceableWords(row.detectedTranscript)}
+                        </p>
                       )}
-                      <p className="flex flex-wrap gap-x-1.5 gap-y-1">
-                        {row.speechTokens.map((tok, i) => (
-                          <button
-                            key={`${tok.index ?? i}-${tok.text}`}
-                            type="button"
-                            onClick={() => speakScoreWord(tok.text)}
-                            className={`rounded px-0.5 hover:bg-slate-100 transition cursor-pointer ${
-                              tok.status === 'good'
-                                ? 'text-emerald-600 font-medium'
-                                : tok.status === 'avg'
-                                ? 'text-amber-500 font-medium'
-                                : 'text-rose-500 font-medium'
-                            }`}
-                          >
-                            {tok.text}
-                          </button>
-                        ))}
-                      </p>
 
-                      <p className="text-right text-[11px] font-medium text-[#15a39b]">
-                        Click a word to hear its pronunciation.
-                      </p>
+                      {row.speechTokens?.length > 0 && (
+                        <>
+                          {row.comparisonMode === 'word-order' && row.wordStats?.matched != null && (
+                            <p className="font-semibold">{row.wordStats.matched} / {row.wordStats.total} words matched in order</p>
+                          )}
+                          <p className="flex flex-wrap gap-x-1.5 gap-y-1">
+                            {row.speechTokens.map((tok, i) => (
+                              <button
+                                key={`${tok.index ?? i}-${tok.text}`}
+                                type="button"
+                                onClick={() => speakScoreWord(tok.text)}
+                                className={`rounded px-0.5 hover:bg-slate-100 transition cursor-pointer ${
+                                  tok.status === 'good'
+                                    ? 'text-emerald-600 font-medium'
+                                    : tok.status === 'avg'
+                                    ? 'text-amber-500 font-medium'
+                                    : 'text-rose-500 font-medium'
+                                }`}
+                              >
+                                {tok.text}
+                              </button>
+                            ))}
+                          </p>
 
-                      <div className="border-t border-slate-100 pt-2.5 flex flex-wrap items-center justify-between gap-3 text-[11px] font-semibold">
-                        <span className="text-emerald-600">Good: {row.wordStats?.good ?? 0} words</span>
-                        <span className="text-amber-500">Average: {row.wordStats?.avg ?? 0} word</span>
-                        <span className="text-rose-500">Bad/Missed: {row.wordStats?.bad ?? 0} words</span>
-                        {row.wordStats?.pauses && (
-                          <span className="text-slate-700">Pauses: {row.wordStats.pauses}</span>
-                        )}
-                      </div>
+                          <p className="text-right text-[11px] font-medium text-[#15a39b]">
+                            Click a word to hear its pronunciation.
+                          </p>
+
+                          <div className="border-t border-slate-100 pt-2.5 flex flex-wrap items-center justify-between gap-3 text-[11px] font-semibold">
+                            <span className="text-emerald-600">Good: {row.wordStats?.good ?? 0} words</span>
+                            <span className="text-amber-500">Average: {row.wordStats?.avg ?? 0} word</span>
+                            <span className="text-rose-500">Bad/Missed: {row.wordStats?.bad ?? 0} words</span>
+                            {row.wordStats?.pauses && (
+                              <span className="text-slate-700">Pauses: {row.wordStats.pauses}</span>
+                            )}
+                          </div>
+                        </>
+                      )}
+
+                      {row.keywordTranscript && (
+                        <div className="space-y-2">
+                          <p>{renderHighlightedKeywords(row.keywordTranscript, row.keywords)}</p>
+                          <div className="text-right">
+                            <span className="text-[11px] font-medium underline text-slate-600">
+                              Keywords
+                            </span>
+                          </div>
+                        </div>
+                      )}
+
+                      {row.plainTranscript && <p>{pronounceableWords(row.plainTranscript)}</p>}
                     </>
                   )}
-
-                  {row.keywordTranscript && (
-                    <div className="space-y-2">
-                      <p>{renderHighlightedKeywords(row.keywordTranscript, row.keywords)}</p>
-                      <div className="text-right">
-                        <span className="text-[11px] font-medium underline text-slate-600">
-                          Keywords
-                        </span>
-                      </div>
-                    </div>
-                  )}
-
-                  {row.plainTranscript && <p>{pronounceableWords(row.plainTranscript)}</p>}
                 </div>
               </div>
 
-              {row.aiFeedbackComment && !showFeedbackPanel && (
+              {!row.communityResponsePrivate && row.aiFeedbackComment && !showFeedbackPanel && (
                 <div className="flex justify-center pt-1">
                   <button
                     type="button"
@@ -643,14 +646,18 @@ export default function ScoreAnalysisModal({ taskMeta, row, onClose, children })
                 </div>
               )}
 
-              {row.aiFeedbackComment && showFeedbackPanel && (
+              {(row.communityResponsePrivate || (row.aiFeedbackComment && showFeedbackPanel)) && (
                 <div className="rounded-xl border border-slate-200 bg-white overflow-hidden">
                   <div className="bg-[#45d0c7] py-2 text-center text-xs font-bold text-white">
                     AI Feedback
                   </div>
                   <div className="p-4 space-y-1 text-xs">
-                    <p className="font-bold text-slate-800">Comment</p>
-                    <p className="text-slate-500">{row.aiFeedbackComment}</p>
+                    {row.communityResponsePrivate ? <p className="text-slate-500">Feedback is private.</p> : (
+                      <>
+                        <p className="font-bold text-slate-800">Comment</p>
+                        <p className="text-slate-500">{row.aiFeedbackComment}</p>
+                      </>
+                    )}
                   </div>
                 </div>
               )}

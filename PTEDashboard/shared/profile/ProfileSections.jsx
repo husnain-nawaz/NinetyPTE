@@ -403,7 +403,7 @@ export function ProfilePaymentHistorySection({ newOrderId }) {
 
 export function ProfileSettingsSection() {
   const user = useStoredAuthUser();
-  const audioPrivacy = user?.audioPrivacy !== false;
+  const audioPrivacy = (user?.audioPrivacy ?? readBrowserProfilePreferences(user).audioPrivacy) === true;
   const [savingAudioPrivacy, setSavingAudioPrivacy] = useState(false);
   const [audioPrivacyError, setAudioPrivacyError] = useState('');
   const [displayDifficulty, setDisplayDifficulty] = useState(() => loadSavedPrefs().displayDifficulty ?? true);
@@ -426,7 +426,7 @@ export function ProfileSettingsSection() {
       <TogglePreferenceRow
         Icon={Mic}
         label="Audio Privacy Control"
-        description="Turn on to hide your speaking recordings and transcripts from other learners in Community Score."
+        description="Off by default. Turn on to hide your speaking recordings, transcripts, and AI feedback from other learners in Community Score."
         enabled={audioPrivacy}
         disabled={!user?.id || savingAudioPrivacy}
         onToggle={toggleAudioPrivacy}
