@@ -14,6 +14,10 @@ function secondsRemaining(end) {
   return end === null ? null : Math.max(0, Math.ceil((end - Date.now()) / 1000));
 }
 
+function localDeadline(run) {
+  return run?.deadline == null ? null : Date.now() + Math.max(0, run.deadline - run.serverNow);
+}
+
 function Result({ report, progress, retry, onRetry, viewScoreRoute }) {
   if (!report) return retry ? <button type="button" className={button} onClick={onRetry}>Retry score report</button>
     : <p role="status">Loading score report…</p>;
@@ -33,20 +37,19 @@ function Result({ report, progress, retry, onRetry, viewScoreRoute }) {
   </div>;
 }
 
-export default function PublishedMockExam({ track, item, resume, usesPackCredit, darkMode, onClose, onReport, viewScoreRoute }) {
+export default function PublishedMockExam({ track, item, resume, initialRun = null, darkMode, onClose, onReport, viewScoreRoute }) {
   const dialog = useRef(null);
-  const live = useRef(null);
-  const responseRef = useRef({});
+  const live = useRef(initialRun);
+  const [response, setResponse] = useState(() => initialRun?.response ?? {});
+  const responseRef = useRef(response);
   const dirty = useRef(0);
   const savedVersion = useRef(0);
   const autoSaving = useRef(false);
   const actionInFlight = useRef(false);
   const queue = useRef(Promise.resolve());
-  const key = useRef(resume?.key ?? crypto.randomUUID());
-  const [run, setRun] = useState(null);
-  const [response, setResponse] = useState({});
-  const [deadline, setDeadline] = useState(null);
-  const [secondsLeft, setSecondsLeft] = useState(null);
+  const [run, setRun] = useState(initialRun);
+  const [deadline, setDeadline] = useState(() => localDeadline(initialRun));
+  const [secondsLeft, setSecondsLeft] = useState(() => secondsRemaining(deadline));
   const [busy, setBusy] = useState(resume?.id ? 'resume' : '');
   const [recording, setRecording] = useState(false);
   const [checkpoint, setCheckpoint] = useState('');
@@ -68,7 +71,7 @@ export default function PublishedMockExam({ track, item, resume, usesPackCredit,
     const current = live.current;
     live.current = next;
     setRun(next);
-    const end = next.deadline == null ? null : Date.now() + Math.max(0, next.deadline - next.serverNow);
+    const end = localDeadline(next);
     setDeadline(end);
     setSecondsLeft(secondsRemaining(end));
     if (!current || current.ordinal !== next.ordinal || current.status !== next.status || next.response) {
@@ -188,23 +191,6 @@ export default function PublishedMockExam({ track, item, resume, usesPackCredit,
     return () => request.abort();
   }, [run?.status, run?.id, gradeRetry, onReport, track]);
 
-  async function start() {
-    setBusy('start');
-    setIssue('');
-    writeManagedResume(track, { item, key: key.current });
-    try {
-      const next = await mockExamRequest(api, {
-        method: 'POST', body: { code: item.id, version: item.version, key: key.current },
-      });
-      writeManagedResume(track, { item, key: key.current, id: next.id });
-      setCurrent(next);
-    } catch (error) {
-      setIssue(error.message);
-    } finally {
-      setBusy('');
-    }
-  }
-
   async function move(action) {
     if (actionInFlight.current || recording) return;
     const current = live.current;
@@ -267,22 +253,11 @@ export default function PublishedMockExam({ track, item, resume, usesPackCredit,
           <p className="text-sm font-bold text-cyan-800 dark:text-cyan-300">Question {run.ordinal + 1} of {run.questionCount} · {run.question.taskTitle}</p>
           <PublishedMockQuestion key={run.ordinal} question={run.question} response={response} onChange={updateAnswer}
             onBusy={setRecording} darkMode={darkMode} track={track} secondsLeft={secondsLeft} disabled={Boolean(busy || timeUp)} />
-        </> : <>
-          <p>{item.questions} questions · {item.mode === 'sectional' ? 'Untimed practice' : `${item.durationMinutes} minute limit`}</p>
-          {item.mode === 'full' && item.parts?.length > 0 && <dl className="flex flex-wrap gap-x-5 gap-y-2 text-sm">
-            {item.parts.map(({ label, questions, minutes }) => <div key={label}>
-              <dt className="font-semibold">{label}</dt><dd>{questions} questions · {minutes} min</dd>
-            </div>)}
-          </dl>}
-          {usesPackCredit && <p className="text-sm text-slate-600 dark:text-zinc-300">Starting unlocks this test using one mock pack credit.</p>}
-          {item.mode !== 'sectional' && <p className="text-sm text-slate-600 dark:text-zinc-300">
-            {item.mode === 'full' ? 'Each part has its own time limit. Unused time stays in that part. ' : ''}
-            The timer starts when you begin. It keeps running if you close or refresh this page.
-          </p>}
-          <button type="button" className={primary} disabled={Boolean(busy)} onClick={resume?.id ? () => {
+        </> : busy ? <p role="status">Opening mock…</p> : (
+          <button type="button" className={primary} onClick={() => {
             setIssue(''); setBusy('resume'); setResumeRetry((value) => value + 1);
-          } : start}>{busy ? 'Opening mock…' : resume?.id ? 'Retry opening mock' : 'Begin test'}</button>
-        </>}
+          }}>Retry opening mock</button>
+        )}
       </main>
       {run?.question && !finished && <footer className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-t border-slate-200 p-4 dark:border-zinc-800 sm:px-6">
         <button type="button" className={button} disabled={!canExit} onClick={() => move('exit')}>Save and exit</button>

@@ -26,11 +26,23 @@ export function readManagedResume(track) {
   return readMockLearningSession(keyForTrack(track), value => value.savedAt);
 }
 
-export function writeManagedResume(track, value) {
+export function readManagedStart(track) {
+  return readMockLearningSession(`${keyForTrack(track)}_start`, value => value.savedAt);
+}
+
+function writeManagedSession(key, value) {
   try {
-    if (value) localStorage.setItem(keyForTrack(track), JSON.stringify({ ...value, savedAt: new Date().toISOString() }));
-    else localStorage.removeItem(keyForTrack(track));
+    if (value) localStorage.setItem(key, JSON.stringify({ ...value, savedAt: new Date().toISOString() }));
+    else localStorage.removeItem(key);
   } catch {
     // The live session can still run when local storage is unavailable.
   }
+}
+
+export function writeManagedResume(track, value) {
+  writeManagedSession(keyForTrack(track), value);
+}
+
+export function writeManagedStart(track, value) {
+  writeManagedSession(`${keyForTrack(track)}_start`, value);
 }
