@@ -1,30 +1,20 @@
-import { useId, useLayoutEffect, useRef, useState } from 'react';
+import { useId, useState } from 'react';
 import { Ticket, X } from 'lucide-react';
 import AccountConfirmationDialog from '../AccountConfirmationDialog';
 import { recordDrawerClass, recordIconButton, recordPrimaryButton } from './recordDisplay';
+import useRecordDrawer from './useRecordDrawer';
 
 export default function CommerceRecordEditor({ record, onSave, onClose, title, saveLabel, initialDraft, prepareSave, Fields }) {
   const [draft, setDraft] = useState(() => initialDraft(record));
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
   const [confirmation, setConfirmation] = useState(null);
-  const dialogRef = useRef(null);
+  const { dialogRef, close } = useRecordDrawer(onClose);
   const titleId = useId();
-
-  useLayoutEffect(() => {
-    const dialog = dialogRef.current;
-    dialog.showModal();
-    return () => dialog.close();
-  }, []);
 
   const update = (key, value) => {
     setError('');
     setDraft((current) => ({ ...current, [key]: value }));
-  };
-
-  const close = () => {
-    dialogRef.current?.close();
-    onClose();
   };
 
   async function save(fields) {
@@ -70,7 +60,7 @@ export default function CommerceRecordEditor({ record, onSave, onClose, title, s
         <header className="flex shrink-0 items-center gap-3 border-b border-slate-200 px-4 py-4 sm:px-6 dark:border-zinc-800">
           <span className="grid size-11 shrink-0 place-items-center rounded-2xl bg-theme-accent-soft text-theme-secondary dark:bg-white/10 dark:text-theme-dark-accent"><Ticket aria-hidden="true" className="size-5" /></span>
           <h2 id={titleId} className="min-w-0 flex-1 text-lg font-extrabold tracking-tight sm:text-xl">{title}</h2>
-          <button type="button" onClick={close} disabled={saving} aria-label="Close editor" className={recordIconButton}>
+          <button type="button" onClick={() => close()} disabled={saving} aria-label="Close editor" className={recordIconButton}>
             <X aria-hidden="true" className="size-5" />
           </button>
         </header>
@@ -81,7 +71,7 @@ export default function CommerceRecordEditor({ record, onSave, onClose, title, s
           {error && <p role="alert" className="mt-4 rounded-xl bg-rose-50 p-3 text-sm font-semibold text-rose-800 dark:bg-rose-400/10 dark:text-rose-200">{error}</p>}
         </div>
         <footer className="flex shrink-0 justify-end gap-2 border-t border-slate-200 px-4 py-3 sm:px-6 dark:border-zinc-800">
-          <button type="button" onClick={close} disabled={saving} className="min-h-11 cursor-pointer rounded-xl border border-slate-200 px-4 py-2 text-sm font-bold hover:bg-slate-50 focus-visible:outline-2 focus-visible:outline-theme-primary disabled:opacity-50 dark:border-zinc-700 dark:hover:bg-zinc-800">Cancel</button>
+          <button type="button" onClick={() => close()} disabled={saving} className="min-h-11 cursor-pointer rounded-xl border border-slate-200 px-4 py-2 text-sm font-bold hover:bg-slate-50 focus-visible:outline-2 focus-visible:outline-theme-primary disabled:opacity-50 dark:border-zinc-700 dark:hover:bg-zinc-800">Cancel</button>
           <button type="submit" disabled={saving} className={recordPrimaryButton}>
             {saving ? 'Saving…' : saveLabel}
           </button>

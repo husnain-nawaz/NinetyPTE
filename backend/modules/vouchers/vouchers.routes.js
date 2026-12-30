@@ -6,6 +6,7 @@ import { requireDashboardPermission, requireStudentPortal, requireSuperAdmin } f
 import { writeAdminAuditLog } from '../logs/logs.model.js';
 import { createPearsonStock, listExamVoucherOrders, listPearsonStock, listStudentExamVouchers, saveExamVoucherOrder } from './vouchers.model.js';
 import { grantMockVoucherPack, listMockVoucherRecords, listStudentMockVouchers, revokeMockVoucher } from './mockVouchers.model.js';
+import { searchVoucherStudents } from './voucherRecords.js';
 
 const vouchersRouter = Router();
 const manageVouchers = requireDashboardPermission('vouchers.manage');
@@ -36,6 +37,7 @@ vouchersRouter.patch('/admin/voucher-orders/:id', manageVouchers, saveVoucher);
 registerCommerceRecycleRoutes(vouchersRouter, { path: '/admin/voucher-orders', dbKey: 'billing', table: 'exam_voucher_orders' });
 
 vouchersRouter.get('/admin/voucher-orders', readVouchers, privateRoute(async (req, res) => sendSuccess(res, await listExamVoucherOrders(req.query))));
+vouchersRouter.get('/admin/voucher-students', manageVouchers, privateRoute(async (req, res) => sendSuccess(res, await searchVoucherStudents(req.query.search))));
 vouchersRouter.get('/admin/pearson-stock', readVouchers, privateRoute(async (req, res) => sendSuccess(res, await listPearsonStock(req.query))));
 vouchersRouter.post('/admin/pearson-stock', manageVouchers, privateRoute(async (req, res) => {
   const stock = await createPearsonStock(req.body || {}, req.user.id);

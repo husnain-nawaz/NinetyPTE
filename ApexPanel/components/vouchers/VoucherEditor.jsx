@@ -1,6 +1,6 @@
 import { useEffect, useId, useState } from 'react';
 import { Ticket, UserRound } from 'lucide-react';
-import { accountKeyFromNumber, formatAccountNumber } from '../../../backend/shared/accountNumber.js';
+import { formatAccountNumber } from '../../../backend/shared/accountNumber.js';
 import { EXAM_VOUCHER_TYPES } from '../../../backend/modules/vouchers/voucherTypes.js';
 import { MOCK_PACK_SIZES } from '../../../backend/shared/subscriptionCheckout.js';
 import { checkoutProductName } from '../../../backend/shared/checkoutProducts.js';
@@ -11,10 +11,11 @@ import { voucherStatusLabel } from '../../../frontend/src/components/common/vouc
 import CommerceRecordEditor from '../commerce/CommerceRecordEditor';
 import { fieldClass, labelClass } from '../commerce/recordDisplay';
 import { fetchPearsonStock } from './voucherApi';
+import VoucherStudentPicker from './VoucherStudentPicker';
 
 function initialDraft(record) {
   return {
-    accountNumber: formatAccountNumber(record?.accountNumber),
+    student: null,
     examType: record?.exam_type ?? EXAM_VOUCHER_TYPES[0],
     countryCode: record?.country_code ?? 'PK',
     discountPkr: record?.discount_pkr ?? 0,
@@ -37,13 +38,6 @@ function ExamFields({ draft, update, fixed }) {
       </select>
     </label>
   </>;
-}
-
-function AccountField({ draft, update, record }) {
-  return <label className={labelClass}>Student account number
-    <input className={fieldClass} inputMode="numeric" maxLength={13} required={!record} readOnly={Boolean(record)}
-      placeholder="12-digit account number" value={draft.accountNumber} onChange={(event) => update('accountNumber', event.target.value)} />
-  </label>;
 }
 
 function CodeField({ draft, update, required }) {
@@ -89,7 +83,9 @@ function VoucherFields({ draft, update, record }) {
       <div className="min-w-0"><p className="text-sm font-bold wrap-anywhere">{record.customer.name}</p><p className="text-xs wrap-anywhere text-slate-600 dark:text-zinc-400">{record.customer.email}</p></div>
     </div>}
     <div className="grid gap-4 rounded-2xl border border-slate-200 p-4 sm:grid-cols-2 dark:border-zinc-800">
-      <AccountField draft={draft} update={update} record={record} />
+      {record ? <label className={labelClass}>Student account number
+        <input className={fieldClass} readOnly value={formatAccountNumber(record.accountNumber)} />
+      </label> : <div className="sm:col-span-2"><VoucherStudentPicker student={draft.student} onSelect={(value) => update('student', value)} /></div>}
       <ExamFields draft={draft} update={update} fixed={fixed} />
       <label className={labelClass}>Savings in PKR
         <input className={fieldClass} type="number" min="0" max={MAX_COMMERCE_INTEGER} step="1" readOnly={fixed} required
@@ -119,17 +115,21 @@ function VoucherFields({ draft, update, record }) {
 }
 
 function prepareSave(draft, record) {
-  if (!record && !accountKeyFromNumber(draft.accountNumber)) return { error: 'Enter a valid 12-digit account number.' };
+  if (!record && !draft.student?.accountNumber) return { error: 'Search for and select a student.' };
   const issuing = draft.status === 'pending' && Boolean(draft.voucherCode.trim() || draft.stockId.trim());
   if (!record && !issuing) return { error: 'Choose a stock voucher or enter the supplier-issued code.' };
   const fields = {
     examType: draft.examType, countryCode: draft.countryCode, discountPkr: Number(draft.discountPkr), expiresOn: draft.expiresOn,
     staffNote: draft.staffNote, status: draft.status,
     ...(issuing && { voucherCode: draft.voucherCode.trim(), stockId: draft.stockId.trim() }),
-    ...(!record && { accountNumber: draft.accountNumber.trim() }),
+    ...(!record && { accountNumber: draft.student.accountNumber }),
   };
-  if (issuing) return { fields, prompt: { title: 'Issue Pearson voucher?',
-    description: `This will issue the code to account ${draft.accountNumber} and notify the student.`, confirmLabel: 'Issue voucher', icon: Ticket } };
+  if (issuing) {
+    const name = draft.student?.name ?? record?.customer?.name ?? 'the student';
+    const account = formatAccountNumber(draft.student?.accountNumber ?? record?.accountNumber);
+    return { fields, prompt: { title: 'Issue Pearson voucher?',
+      description: `Issue the code to ${name}${account ? ` (${account})` : ''} and notify them.`, confirmLabel: 'Issue voucher', icon: Ticket } };
+  }
   if (draft.status !== record.status) return { fields, prompt: { title: `Mark voucher ${draft.status}?`,
     description: `This will mark Pearson order #${record.id} as ${draft.status}.`, confirmLabel: 'Update status', icon: Ticket } };
   return { fields };
@@ -158,7 +158,7 @@ export function PearsonStockEditor(props) {
 
 function GrantFields({ draft, update }) {
   return <>
-    <AccountField draft={draft} update={update} />
+    <VoucherStudentPicker student={draft.student} onSelect={(value) => update('student', value)} />
     <fieldset>
       <legend className={labelClass}>Mock package</legend>
       <div className="mt-2 grid grid-cols-3 gap-2">
@@ -175,15 +175,17 @@ function GrantFields({ draft, update }) {
 }
 
 function prepareGrant(draft) {
-  if (!accountKeyFromNumber(draft.accountNumber)) return { error: 'Enter a valid 12-digit account number.' };
+  if (!draft.student?.accountNumber) return { error: 'Search for and select a student.' };
   if (!draft.staffNote.trim()) return { error: 'Enter the reason for the manual allocation.' };
-  return { fields: draft, prompt: { title: 'Allocate mock vouchers?',
-    description: `This grants ${checkoutProductName(draft.planCode)} to account ${draft.accountNumber} without payment and notifies the student.`,
+  const { student, planCode, staffNote, grantKey } = draft;
+  const fields = { accountNumber: student.accountNumber, planCode, staffNote, grantKey };
+  return { fields, prompt: { title: 'Allocate mock vouchers?',
+    description: `Grant ${checkoutProductName(planCode)} to ${student.name} (${formatAccountNumber(student.accountNumber)}) without payment. The student will be notified.`,
     confirmLabel: 'Allocate vouchers', icon: Ticket } };
 }
 
 export function MockGrantEditor(props) {
   return <CommerceRecordEditor {...props} title="Manually allocate mock vouchers" saveLabel="Continue"
-    initialDraft={() => ({ accountNumber: '', planCode: 'mock-1', staffNote: '', grantKey: crypto.randomUUID() })}
+    initialDraft={() => ({ student: null, planCode: 'mock-1', staffNote: '', grantKey: crypto.randomUUID() })}
     prepareSave={prepareGrant} Fields={GrantFields} />;
 }

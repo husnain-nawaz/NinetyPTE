@@ -1,10 +1,11 @@
-import { useId, useLayoutEffect, useRef, useState } from 'react';
+import { useId, useState } from 'react';
 import { Archive, Check, ClipboardList, Copy, GraduationCap, ReceiptText, Ticket, UserRound, X } from 'lucide-react';
 import { formatAccountNumber } from '../../../backend/shared/accountNumber.js';
 import { checkoutProductName } from '../../../backend/shared/checkoutProducts.js';
 import VoucherStatus from '../../../frontend/src/components/common/VoucherStatus';
 import ConfirmDeleteModal from '../../../frontend/src/components/common/ConfirmDeleteModal';
 import { formatRecordDate, recordDrawerClass, recordIconButton, recordNumber, recordPrimaryButton } from '../commerce/recordDisplay';
+import useRecordDrawer from '../commerce/useRecordDrawer';
 import { revokeMockVoucher } from './voucherApi';
 
 const dayInPakistan = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Karachi', dateStyle: 'short' });
@@ -50,16 +51,12 @@ function DetailGroup({ title, icon: Icon, entries }) {
   </section>;
 }
 
-function VoucherDetail({ title, reference, icon: Icon, status, code, groups, onClose, children }) {
-  const dialog = useRef(null);
+function VoucherDetail({ title, reference, icon: Icon, status, code, groups, onClose, renderActions }) {
+  const { dialogRef, close } = useRecordDrawer(onClose);
   const heading = useId();
-  useLayoutEffect(() => {
-    const element = dialog.current;
-    element.showModal();
-    return () => element.close();
-  }, []);
+  const actions = renderActions?.(close);
 
-  return <dialog ref={dialog} aria-labelledby={heading} onCancel={(event) => { event.preventDefault(); onClose(); }} className={recordDrawerClass}>
+  return <dialog ref={dialogRef} aria-labelledby={heading} onCancel={(event) => { event.preventDefault(); close(); }} className={recordDrawerClass}>
     <div className="flex h-full min-h-0 flex-col">
       <header className="flex shrink-0 items-start gap-3 border-b border-slate-200 px-4 pt-5 pb-4 sm:px-6 dark:border-zinc-800">
         <span className="grid size-11 shrink-0 place-items-center rounded-2xl bg-theme-accent-soft text-theme-secondary dark:bg-white/10 dark:text-theme-dark-accent">
@@ -69,13 +66,13 @@ function VoucherDetail({ title, reference, icon: Icon, status, code, groups, onC
           <h2 id={heading} className="text-lg font-extrabold tracking-tight sm:text-xl">{title}</h2>
           <div className="mt-1.5 flex flex-wrap items-center gap-2.5"><span className="font-mono text-xs text-slate-600 dark:text-zinc-400">#{reference}</span><VoucherStatus status={status} /></div>
         </div>
-        <button type="button" aria-label="Close details" onClick={onClose} className={recordIconButton}><X aria-hidden="true" className="size-5" /></button>
+        <button type="button" aria-label="Close details" onClick={() => close()} className={recordIconButton}><X aria-hidden="true" className="size-5" /></button>
       </header>
       <div className="min-h-0 flex-1 space-y-4 overflow-y-auto overscroll-contain p-4 sm:p-6">
         {code && <CodeBlock code={code} />}
         {groups.map(({ title: label, icon, entries }) => <DetailGroup key={label} title={label} icon={icon} entries={entries} />)}
       </div>
-      {children && <footer className="flex shrink-0 justify-end border-t border-slate-200 px-4 py-3 sm:px-6 dark:border-zinc-800">{children}</footer>}
+      {actions && <footer className="flex shrink-0 justify-end border-t border-slate-200 px-4 py-3 sm:px-6 dark:border-zinc-800">{actions}</footer>}
     </div>
   </dialog>;
 }
@@ -103,9 +100,8 @@ export function PearsonDetails({ record, canManage, onClose, onEdit }) {
       ...(record.staff_note ? [['Staff note', record.staff_note]] : [])] },
     studentGroup(record.customer, record.user_id), paymentGroup(record),
   ];
-  return <VoucherDetail title="Pearson order" reference={record.id} icon={GraduationCap} status={record.status} code={record.voucher_code} groups={groups} onClose={onClose}>
-    {canManage && pearsonOrderEditable(record) && <button type="button" className={recordPrimaryButton} onClick={onEdit}>Manage voucher</button>}
-  </VoucherDetail>;
+  return <VoucherDetail title="Pearson order" reference={record.id} icon={GraduationCap} status={record.status} code={record.voucher_code} groups={groups} onClose={onClose}
+    renderActions={(close) => canManage && pearsonOrderEditable(record) && <button type="button" className={recordPrimaryButton} onClick={() => close(onEdit)}>Manage voucher</button>} />;
 }
 
 export function InventoryDetails({ record, onClose }) {
@@ -116,7 +112,7 @@ export function InventoryDetails({ record, onClose }) {
 }
 
 export function MockDetails({ record, canManage, onClose, onChange }) {
-  const [confirming, setConfirming] = useState(false);
+  const [confirmation, setConfirmation] = useState(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const groups = [
@@ -128,16 +124,19 @@ export function MockDetails({ record, canManage, onClose, onChange }) {
   ];
   async function revoke() {
     setBusy(true);
-    try { await revokeMockVoucher(record.id); onChange(); }
+    try {
+      await revokeMockVoucher(record.id);
+      setConfirmation(null);
+      confirmation.finish();
+    }
     catch (failure) { setError(failure.message); setBusy(false); }
   }
   return <>
-    <VoucherDetail title="Mock test voucher" reference={record.id} icon={ClipboardList} status={record.status} code={record.code} groups={groups} onClose={onClose}>
-      {canManage && record.status === 'available' && <button type="button" className="min-h-11 cursor-pointer rounded-xl border border-rose-500/30 px-4 text-sm font-bold text-rose-700 hover:bg-rose-50 focus-visible:outline-2 focus-visible:outline-rose-500 dark:text-rose-300 dark:hover:bg-rose-500/10"
-        onClick={() => { setError(''); setConfirming(true); }}>Revoke voucher</button>}
-    </VoucherDetail>
-    {confirming && <ConfirmDeleteModal open native busy={busy} error={error} title="Revoke this mock voucher?"
+    <VoucherDetail title="Mock test voucher" reference={record.id} icon={ClipboardList} status={record.status} code={record.code} groups={groups} onClose={onClose}
+      renderActions={(close) => canManage && record.status === 'available' && <button type="button" className="min-h-11 cursor-pointer rounded-xl border border-rose-500/30 px-4 text-sm font-bold text-rose-700 hover:bg-rose-50 focus-visible:outline-2 focus-visible:outline-rose-500 dark:text-rose-300 dark:hover:bg-rose-500/10"
+        onClick={() => { setError(''); setConfirmation({ finish: () => close(onChange) }); }}>Revoke voucher</button>} />
+    {confirmation && <ConfirmDeleteModal open native busy={busy} error={error} title="Revoke this mock voucher?"
       itemLabel={`Voucher #${record.id}`} message="The student will lose this unused mock test voucher."
-      confirmLabel="Revoke voucher" busyLabel="Revoking…" onCancel={() => setConfirming(false)} onConfirm={revoke} />}
+      confirmLabel="Revoke voucher" busyLabel="Revoking…" onCancel={() => setConfirmation(null)} onConfirm={revoke} />}
   </>;
 }
