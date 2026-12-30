@@ -64,7 +64,7 @@ router.get('/history', asyncHandler(async (req, res) => {
 router.post('/', asyncHandler(async (req, res) => {
   const { code, version, key } = req.body ?? {};
   if (!isMockDraftCode(code) || !uuid(version) || !uuid(key)) return sendError(res, 'Choose a published mock test.');
-  const started = await saveLearningChange(req.user.id, req.learningStartedAt, () => startManagedMock(req.user, code, version, key));
+  const started = await startManagedMock(req.user, code, version, key, req.learningStartedAt);
   return sendSuccess(res, started, 'Opened mock test', 201);
 }));
 

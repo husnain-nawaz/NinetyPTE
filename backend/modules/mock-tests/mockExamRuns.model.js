@@ -101,8 +101,8 @@ async function syncRunTiming(manager, row, exam, now) {
   return row;
 }
 
-export function startManagedMock(user, code, version, key) {
-  return withMockStartAccess(user, code, () => openManagedMock(user, code, version, key));
+export function startManagedMock(user, code, version, key, learningStartedAt) {
+  return withMockStartAccess(user, code, learningStartedAt, () => openManagedMock(user, code, version, key));
 }
 
 async function openManagedMock(user, code, version, key) {

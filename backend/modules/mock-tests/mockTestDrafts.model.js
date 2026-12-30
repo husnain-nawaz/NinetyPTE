@@ -131,19 +131,27 @@ export async function listPublishedMocks(track) {
 export async function getPublishedMock(code) {
   const source = await catalogSource();
   const row = await managed(source.getRepository('mock_blueprints'))
+    .select('m.published_json')
     .andWhere('m.blueprint_code = :code AND m.is_active = 1', { code }).getOne();
   return row ? parseJsonColumn(row.published_json) : null;
+}
+
+export async function lockPublishedMockVersion(manager, code, version) {
+  // TypeORM's MySQL driver emits FOR SHARE on MariaDB. Use the shared lock both
+  // engines support so concurrent starts can proceed while publication waits.
+  const [row] = await manager.query(`SELECT JSON_UNQUOTE(JSON_EXTRACT(published_json, '$.version')) AS version
+    FROM mock_blueprints
+    WHERE blueprint_code = ? AND blueprint_code LIKE ? AND archived_at IS NULL AND is_active = 1
+    LOCK IN SHARE MODE`, [code, managedPrefix]);
+  if (!row || row.version !== version) {
+    throw Object.assign(new Error('This mock changed. Refresh the catalog before starting.'), { statusCode: 409 });
+  }
 }
 
 export async function withPublishedMockVersion(code, version, action) {
   const source = await catalogSource();
   return source.transaction(async (manager) => {
-    const row = await managed(manager.getRepository('mock_blueprints'))
-      .andWhere('m.blueprint_code = :code AND m.is_active = 1', { code })
-      .setLock('pessimistic_read').getOne();
-    if (!row || parseJsonColumn(row.published_json)?.version !== version) {
-      throw Object.assign(new Error('This mock changed. Refresh the catalog before starting.'), { statusCode: 409 });
-    }
+    await lockPublishedMockVersion(manager, code, version);
     return action();
   });
 }

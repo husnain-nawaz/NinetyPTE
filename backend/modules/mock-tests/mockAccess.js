@@ -42,8 +42,9 @@ export async function unlockCustomMock(user, code, startedAt) {
   return readMockAccess(user, staffAccess);
 }
 
-export async function withMockStartAccess(user, code, start) {
-  return startWithAccess(user, code, start, await hasStaffMockAccess(user));
+export async function withMockStartAccess(user, code, startedAt, start) {
+  const staffAccess = await hasStaffMockAccess(user);
+  return saveLearningChange(user.id, startedAt, () => startWithAccess(user, code, start, staffAccess));
 }
 
 async function startWithAccess(user, code, start, staffAccess) {

@@ -4,8 +4,24 @@ import { isCustomMockId } from '../../shared/customMockId.js';
 import { getMockTestPlan, MOCK_SKILL_CODES } from '../../shared/mockTestPlans.js';
 import { getScoringRule } from '../../shared/scoring/index.js';
 import { buildManagedMockReport, publicMockQuestion, staffMockQuestionPreview } from './mockExamContent.js';
+import { lockPublishedMockVersion } from './mockTestDrafts.model.js';
 
 const taskKeys = (plan) => plan.sections.flatMap(({ skill, tasks }) => tasks.map(({ taskSlug }) => `${skill}/${taskSlug}`));
+
+test('mock start locks the active catalog version with MariaDB-compatible SQL', async () => {
+  const code = 'apex-mock-9b155f40-4974-4f8a-aefe-074de6ae6f4c';
+  const manager = {
+    async query(sql, params) {
+      assert.match(sql, /LOCK IN SHARE MODE\s*$/i);
+      assert.match(sql, /archived_at IS NULL AND is_active = 1/i);
+      assert.deepEqual(params, [code, 'apex-mock-%']);
+      return [{ version: 'current' }];
+    },
+  };
+  await lockPublishedMockVersion(manager, code, 'current');
+  await assert.rejects(lockPublishedMockVersion(manager, code, 'stale'), { statusCode: 409 });
+  await assert.rejects(lockPublishedMockVersion({ query: async () => [] }, code, 'current'), { statusCode: 409 });
+});
 
 test('custom voucher unlock accepts current and legacy mock IDs on the selected track', () => {
   const uuid = '9b155f40-4974-4f8a-aefe-074de6ae6f4c';
