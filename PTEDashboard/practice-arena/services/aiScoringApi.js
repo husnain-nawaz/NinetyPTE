@@ -39,7 +39,7 @@ async function authFetchJson(url, options = {}) {
       res.status >= 500
         ? 'Something went wrong while processing your request. Please try again in a moment.'
         : 'Unable to complete your request. Please try again.';
-    throw Object.assign(new Error(toFriendlyUserError(body?.message || '', fallback)), { code: body?.details?.code });
+    throw Object.assign(new Error(toFriendlyUserError(body?.message || '', fallback)), { status: res.status, code: body?.details?.code });
   }
 
   return body?.data;
@@ -193,7 +193,9 @@ export async function fetchCommunityScores({ track, skill, taskSlug, questionId,
   if (evaluationId) params.set('evaluationId', evaluationId);
   const page = await authFetchJson(`/api/ai-eval/community?${params}`, { signal, cache: 'no-store' });
   const feed = mapStoredEvaluations(page.items);
-  return { ...page, items: feed.map((row, index) => ({ ...row, tier: scoreTier(row.score), ...mapReplyPreview(page.items[index]) })) };
+  return { ...page, items: feed.map((row, index) => ({
+    ...row, pageOffset: offset, tier: scoreTier(row.score), ...mapReplyPreview(page.items[index]),
+  })) };
 }
 
 function mapReply(row) {

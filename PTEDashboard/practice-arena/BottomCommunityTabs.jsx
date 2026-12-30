@@ -1,4 +1,4 @@
-import { useCallback, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   ArrowUpDown,
   Calendar,
@@ -341,25 +341,30 @@ export function buildModalPayload(taskMeta, activeQuestion, scoreItem) {
   };
 }
 
-function CommunityScoreDetails({ loadScores, evaluationId, taskMeta, activeQuestion, onClose, inlineAudio = false }) {
-  // The author may have changed privacy since this viewer loaded the list.
+function CommunityScoreDetails({ loadScores, item, setCommunityRows, taskMeta, activeQuestion, onClose, inlineAudio = false }) {
+  const { evaluationId, pageOffset } = item;
+  // The list already contains the server-filtered report. Recheck the same page in the background.
   const loadAttempt = useCallback(async signal => {
-    const page = await loadScores({ signal, evaluationId });
-    return page.items.find(item => item.evaluationId === evaluationId);
-  }, [loadScores, evaluationId]);
-  const { data: attempt, pending, error, refresh } = useStudentLiveData(loadAttempt);
-  if (pending || error || !attempt) {
-    const status = pending ? <CyanBarsLoader label="Loading score" /> : error ? (
-      <p role="alert" className="text-sm text-rose-600">
-        Could not load this score. <button type="button" className="underline" onClick={refresh}>Retry</button>
-      </p>
-    ) : <p className="text-sm text-slate-500">This score is no longer listed.</p>;
-    return inlineAudio ? status : (
-      <ScoreAnalysisModal taskMeta={taskMeta} row={{ qid: formatQuestionReference(activeQuestion) }} onClose={onClose}>
-        {status}
-      </ScoreAnalysisModal>
-    );
-  }
+    const page = await loadScores({ signal, offset: pageOffset });
+    const match = page.items.find(row => row.evaluationId === evaluationId);
+    if (match) return match;
+    // Another submission may have pushed this attempt onto a different page.
+    const result = await loadScores({ signal, evaluationId });
+    return result.items.find(row => row.evaluationId === evaluationId) ?? null;
+  }, [loadScores, evaluationId, pageOffset]);
+  const { data: latest, error } = useStudentLiveData(loadAttempt);
+  const unavailable = latest === null || [401, 403, 404].includes(error?.status);
+  useEffect(() => {
+    if (unavailable) {
+      setCommunityRows(rows => rows.filter(row => row.evaluationId !== evaluationId));
+    } else if (latest) {
+      setCommunityRows(rows => rows.map(row => row.evaluationId === evaluationId
+        ? { ...latest, pageOffset, replies: row.replies, hasMoreReplies: row.hasMoreReplies }
+        : row));
+    }
+  }, [latest, unavailable, evaluationId, pageOffset, setCommunityRows]);
+  if (unavailable) return null;
+  const attempt = latest ?? item;
   if (inlineAudio) {
     if (attempt.communityResponsePrivate) return <p className="text-sm text-slate-500">Response is private.</p>;
     if (!attempt.audioUrl) return <p className="text-sm text-slate-500">Recording unavailable.</p>;
@@ -505,6 +510,7 @@ export default function BottomCommunityTabs({
   const scoreFeed = usePagedQuestionFeed(activeTab === 'community-score' && Boolean(questionCode), loadScores);
   const { rows: forumPosts, setRows: setForumPosts } = forumFeed;
   const { rows: communityRows, setRows: setCommunityRows } = scoreFeed;
+  const communityPreview = communityRows.find(row => row.evaluationId === communityPreviewId);
   const viewAllThread = viewAllTopic && (viewAllTopic.type === 'forum' ? forumPosts : communityRows).find(row => row.id === viewAllTopic.id);
   const loadThread = useCallback(page => fetchDiscussionReplies(viewAllTopic, page), [viewAllTopic]);
   const threadFeed = usePagedQuestionFeed(Boolean(viewAllThread), loadThread);
@@ -979,7 +985,7 @@ export default function BottomCommunityTabs({
 
                     {isSpeaking && !item.communityResponsePrivate && item.audioUrl && openRecording === item.id && (
                       <div className="mt-3">
-                        <CommunityScoreDetails inlineAudio loadScores={loadScores} evaluationId={item.evaluationId}
+                        <CommunityScoreDetails inlineAudio loadScores={loadScores} item={item} setCommunityRows={setCommunityRows}
                           taskMeta={taskMeta} activeQuestion={activeQuestion} />
                       </div>
                     )}
@@ -1323,8 +1329,8 @@ export default function BottomCommunityTabs({
       )}
 
       {/* Detailed AI Score Modal */}
-      {communityPreviewId && (
-        <CommunityScoreDetails loadScores={loadScores} evaluationId={communityPreviewId}
+      {communityPreview && (
+        <CommunityScoreDetails key={communityPreview.id} loadScores={loadScores} item={communityPreview} setCommunityRows={setCommunityRows}
           taskMeta={taskMeta} activeQuestion={activeQuestion} onClose={() => setCommunityPreviewId(null)} />
       )}
       {aiScorePreview && (
