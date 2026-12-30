@@ -16,9 +16,9 @@ export default function usePagedQuestionFeed(enabled, loadPage) {
     loadPage({ offset, signal: controller.signal }).then(next => {
       if (controller.signal.aborted) return;
       setRows(previous => {
-        const previousItems = new Map(previous.map(row => [row.id, row]));
-        const items = next.items.map(row => ({ ...row, replies: previousItems.get(row.id)?.replies ?? [] }));
-        return offset ? [...previous, ...items.filter(item => !previousItems.has(item.id))] : items;
+        if (!offset) return next.items;
+        const seen = new Set(previous.map(row => row.id));
+        return [...previous, ...next.items.filter(item => !seen.has(item.id))];
       });
       setPage(next);
     }).catch(failure => {

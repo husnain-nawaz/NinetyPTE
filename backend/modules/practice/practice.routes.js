@@ -11,6 +11,7 @@ import { readVocabulary, readVocabWord, updateVocabWord } from './vocabulary.ser
 import { getPrivateAiConfig } from '../ai-evaluation/aiEvaluation.model.js';
 import { translateSentences } from '../ai-evaluation/providers/gemini.provider.js';
 import { getLatestVoicePitchResult, saveVoicePitchResult } from './voicePitch.model.js';
+import { registerCommunityReplyRoutes } from './communityReplies.routes.js';
 import {
   listAvailableNeuralVoiceIds,
   NEURAL_VOICE_MAP,
@@ -21,6 +22,7 @@ import {
   createCommunityAnswer,
   deleteCommunityAnswer,
   ensurePracticeTables,
+  isVisibleForumPost,
   listCommunityAnswers,
   listPracticeAttempts,
   savePracticeAttempt,
@@ -177,6 +179,11 @@ practiceRouter.delete('/community/:questionCode/:id', requireStudentPortal, requ
   if (!deleted) return sendError(res, 'Forum post not found.', 404);
   return sendSuccess(res, { deleted: true });
 }));
+
+registerCommunityReplyRoutes(practiceRouter, {
+  path: '/community/:questionCode/:id/replies', type: 'forum',
+  findTopic: (req, id, blocked) => req.params.questionCode.length <= 64 && isVisibleForumPost(req.params.questionCode, id, blocked),
+});
 
 practiceRouter.get('/vocab', requireStudentPortal, requireLiveLearning, asyncHandler(async (req, res) => {
   const { track, deck: deckId, search = '', status = 'all', page = '1', download } = req.query;

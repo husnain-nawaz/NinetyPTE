@@ -141,6 +141,9 @@ export function mapStoredEvaluations(rawRows = []) {
       track: ev.track,
       taskSlug: ev.taskSlug,
       communityShared: Boolean(ev.communityShared),
+      communityScoreState: ev.communityScoreState,
+      communitySummary: ev.communitySummary,
+      communityScoreCards: ev.communityScoreCards,
       score: overall,
       content: ev.contentScore != null ? Math.round(Number(ev.contentScore)) : overall,
       fluency: ev.fluencyScore != null ? Math.round(Number(ev.fluencyScore)) : overall,
@@ -188,7 +191,18 @@ export function scoreTier(score) {
 export async function fetchCommunityScores({ track, skill, taskSlug, questionId, sort, tier }, { signal, offset }) {
   const params = new URLSearchParams({ track, ...(skill && { skill }), taskSlug, questionId, sort, tier, offset });
   const page = await authFetchJson(`/api/ai-eval/community?${params}`, { signal, cache: 'no-store' });
-  return { ...page, items: mapStoredEvaluations(page.items).map(row => ({ ...row, tier: scoreTier(row.score) })) };
+  const feed = mapStoredEvaluations(page.items);
+  return { ...page, items: feed.map((row, index) => ({ ...row, tier: scoreTier(row.score), ...mapReplyPreview(page.items[index]) })) };
+}
+
+function mapReply(row) {
+  return { id: `reply-${row.id}`, replyId: row.id, author: row.userName,
+    isOwn: Number(row.userId) === Number(getStoredUser()?.id), text: row.answerText,
+    replyToName: row.replyToName, createdAt: new Date(row.createdAt).toLocaleString() };
+}
+
+function mapReplyPreview(row) {
+  return { replies: (row.replies ?? []).map(mapReply), hasMoreReplies: Boolean(row.hasMoreReplies) };
 }
 
 export async function fetchQuestionForum(questionCode, { signal, offset }) {
@@ -197,7 +211,7 @@ export async function fetchQuestionForum(questionCode, { signal, offset }) {
   return { ...page, items: page.items.map(row => ({
     id: `forum-${row.id}`, postId: row.id, author: row.userName,
     isOwn: Number(row.userId) === Number(getStoredUser()?.id), text: row.answerText, likes: row.likesCount, badge: row.category,
-    createdAt: new Date(row.createdAt).toLocaleString(), dateOnly: new Date(row.createdAt).toLocaleDateString(), replies: [],
+    createdAt: new Date(row.createdAt).toLocaleString(), dateOnly: new Date(row.createdAt).toLocaleDateString(), ...mapReplyPreview(row),
   })) };
 }
 
@@ -209,9 +223,28 @@ export function deleteQuestionForumPost(questionCode, id) {
   return authFetchJson(`/api/practice/community/${encodeURIComponent(questionCode)}/${id}`, { method: 'DELETE' });
 }
 
-export function setCommunityScoreShared(evaluationId, shared) {
+function repliesPath({ type, questionCode, topicId }) {
+  return type === 'forum' ? `/api/practice/community/${encodeURIComponent(questionCode)}/${topicId}/replies`
+    : `/api/ai-eval/community/${topicId}/replies`;
+}
+
+export async function fetchDiscussionReplies(topic, { signal, offset = 0 } = {}) {
+  const params = new URLSearchParams({ offset });
+  const page = await authFetchJson(`${repliesPath(topic)}?${params}`, { signal, cache: 'no-store' });
+  return { ...page, items: page.items.map(mapReply) };
+}
+
+export function saveDiscussionReply(topic, { answerText, replyToId }) {
+  return authFetchJson(repliesPath(topic), { method: 'POST', body: JSON.stringify({ answerText, replyToId }) });
+}
+
+export function deleteDiscussionReply(topic, id) {
+  return authFetchJson(`${repliesPath(topic)}/${id}`, { method: 'DELETE' });
+}
+
+export function setCommunityScoreShared(evaluationId, shared, scoreOnly = false) {
   return authFetchJson(`/api/ai-eval/${evaluationId}/community`, {
     method: 'PUT',
-    body: JSON.stringify({ shared }),
+    body: JSON.stringify({ shared, scoreOnly }),
   });
 }

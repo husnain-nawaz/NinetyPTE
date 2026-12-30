@@ -93,6 +93,20 @@ export const CommunityAnswers = new EntitySchema({
   ],
 });
 
+export const CommunityReplies = new EntitySchema({
+  name: 'community_replies',
+  columns: {
+    id: { type: 'int', unsigned: true, primary: true, generated: 'increment' },
+    topic_type: { type: 'enum', enum: ['forum', 'score'] },
+    topic_id: { type: 'int', unsigned: true },
+    reply_to_id: { type: 'int', unsigned: true, nullable: true },
+    user_id: { type: 'int', unsigned: true },
+    user_name: { type: 'varchar', length: 120 },
+    answer_text: { type: 'text' },
+    created_at: { type: 'timestamp', default: () => 'CURRENT_TIMESTAMP' },
+  },
+});
+
 export const QuestionIssueReports = new EntitySchema({
   name: 'question_issue_reports',
   columns: {

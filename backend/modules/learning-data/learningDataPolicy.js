@@ -14,6 +14,7 @@ export const learningTables = {
   practice_attempts: { database: 'practice', indexes: { idx_practice_site_activity: ['learning_reset_id', 'created_at', 'skill', 'task_slug'] } },
   voice_pitch_results: { database: 'practice' },
   community_answers: { database: 'practice', indexes: { idx_forum_recent: ['question_code', 'learning_reset_id', 'created_at', 'id'] } },
+  community_replies: { database: 'practice', indexes: { idx_community_reply_thread: ['topic_type', 'topic_id', 'learning_reset_id', 'id'] } },
   question_issue_reports: { database: 'practice' },
   question_appearances: { database: 'practice', age: 'exam_date', composite: ['track', 'question_id', 'exam_date', 'user_id'] },
   practice_notes: { database: 'practice', age: 'updated_at', replaceUnique: ['uq_user_question_note', ['user_id', 'question_code']] },

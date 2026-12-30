@@ -18,6 +18,7 @@ export const AiEvaluations = new EntitySchema({
     spelling_score: { type: 'decimal', precision: 5, scale: 2, nullable: true },
     vocabulary_score: { type: 'decimal', precision: 5, scale: 2, nullable: true },
     recording_url: { type: 'varchar', length: 512, nullable: true },
+    community_score_state: { type: 'enum', enum: ['listed', 'hidden', 'private'], default: 'listed' },
     feedback_summary: { type: 'text', nullable: true },
     breakdown_json: { type: 'longtext', nullable: true },
     model_version: { type: 'varchar', length: 48, default: 'ninetypte-v1' },

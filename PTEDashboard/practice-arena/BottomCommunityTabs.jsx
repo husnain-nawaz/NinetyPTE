@@ -27,7 +27,8 @@ import { formatQuestionReference, getQuestionReference } from '../../backend/sha
 import CyanBarsLoader from '../shared/CyanBarsLoader';
 import AudioWaveformPlayer from '../shared/history/AudioWaveformPlayer';
 import { resolveQuestionScript } from '../shared/QuestionScriptPanel';
-import { deleteQuestionForumPost, fetchCommunityScores, fetchQuestionForum, saveQuestionForumPost, scoreTier, setCommunityScoreShared } from './services/aiScoringApi';
+import { deleteDiscussionReply, deleteQuestionForumPost, fetchCommunityScores, fetchDiscussionReplies, fetchQuestionForum,
+  saveDiscussionReply, saveQuestionForumPost, scoreTier, setCommunityScoreShared } from './services/aiScoringApi';
 import usePagedQuestionFeed from './usePagedQuestionFeed';
 import { toFriendlyUserError } from './services/userFacingError';
 import ScoreAnalysisModal from '../shared/history/ScoreAnalysisModal';
@@ -134,6 +135,8 @@ function ScoreIdentity({ name, timestamp, avatar }) {
 }
 
 function formatPracticeScore(item, taskMeta) {
+  const summary = item.communityScoreCards?.[0];
+  if (summary) return `${summary.score}/${summary.max}`;
   const marks = item.reorderReview || item.mcqReview || item.dragDropReview || item.typedBlanksReview;
   if (marks) return `${marks.score}/${marks.max}`;
   const blanks = item.dropdownReview?.responses;
@@ -145,7 +148,8 @@ function formatPracticeScore(item, taskMeta) {
 
 function ScoreButtons({ item, taskMeta, onOpen }) {
   const { skill, slug, hasDropdownBlanks, hasDragDropBlanks } = taskMeta;
-  const multiCards = item.hiwReview?.scoreCards || item.dictationReview?.scoreCards;
+  const multiCards = item.communityScoreCards?.length > 1
+    ? item.communityScoreCards : item.hiwReview?.scoreCards || item.dictationReview?.scoreCards;
   return (
     <div className="flex shrink-0 flex-wrap items-center gap-2">
       {Array.isArray(multiCards) && multiCards.length ? (
@@ -171,6 +175,13 @@ function ScoreButtons({ item, taskMeta, onOpen }) {
 }
 
 export function buildModalPayload(taskMeta, activeQuestion, scoreItem) {
+  if (scoreItem.communitySummary) {
+    const scoreCards = scoreItem.communityScoreCards ?? [];
+    return {
+      meta: { code: taskMeta.code, title: taskMeta.title, skill: taskMeta.skill, modalType: 'summary', scoreLabels: scoreCards.map(card => card.label) },
+      row: { id: scoreItem.id, qid: formatQuestionReference(activeQuestion), title: activeQuestion.title, scoreCards },
+    };
+  }
   const isSpeaking = taskMeta.skill === 'speaking';
   const isWriting = taskMeta.skill === 'writing';
   const isSpokenSummary = taskMeta.hasSpokenSummaryEditor;
@@ -350,7 +361,7 @@ function NestedReplyList({ replies, likedIds, onToggleLike, onReply, onDeleteOwn
                   <span className="font-bold text-slate-800 mr-2">{reply.author}</span>
                   <span className="text-[11px] text-slate-400">{reply.createdAt}</span>
                 </p>
-                <p className="text-slate-700 mt-0.5">{reply.text}</p>
+                <p className="text-slate-700 mt-0.5 wrap-anywhere">{reply.replyToName && <span className="font-semibold">@{reply.replyToName} </span>}{reply.text}</p>
               </div>
             </div>
 
@@ -358,7 +369,7 @@ function NestedReplyList({ replies, likedIds, onToggleLike, onReply, onDeleteOwn
               {reply.isOwn && onDeleteOwn && (
                 <button
                   type="button"
-                  onClick={() => onDeleteOwn(reply.id)}
+                  onClick={() => onDeleteOwn(reply.replyId)}
                   aria-label="Delete reply"
                   className="p-1 hover:text-rose-500 cursor-pointer"
                 >
@@ -367,7 +378,7 @@ function NestedReplyList({ replies, likedIds, onToggleLike, onReply, onDeleteOwn
               )}
               <button
                 type="button"
-                onClick={onReply}
+                onClick={() => onReply(reply)}
                 aria-label="Reply to comment"
                 className="p-1 hover:text-[#1db3a8] cursor-pointer"
               >
@@ -429,17 +440,21 @@ export default function BottomCommunityTabs({
   const [deletingComment, setDeletingComment] = useState(false);
 
   const [shareModalRow, setShareModalRow] = useState(null);
+  const canManageCommunityScore = hasSharedScores && shareModalRow?.evaluationId && shareModalRow.communityScoreState !== 'private';
+  const canShareResponse = canManageCommunityScore && (isSpeaking
+    ? shareModalRow.audioUrl?.startsWith('/api/media/voice/')
+    : Boolean(shareModalRow.reorderReview || shareModalRow.dragDropReview || shareModalRow.typedBlanksReview || shareModalRow.hiwReview || shareModalRow.dictationReview));
   const [linkCopied, setLinkCopied] = useState(false);
   const [deleteTargetId, setDeleteTargetId] = useState(null);
   const [pendingCommunityDelete, setPendingCommunityDelete] = useState(null);
   const [scoreCommentTarget, setScoreCommentTarget] = useState(null);
   const [scoreCommentText, setScoreCommentText] = useState('');
 
-  // Unified Comment Modal: mode 'new-post' (shows Category pills) vs 'forum-reply' vs 'community-reply'
+  // Forum posts and discussion replies use the same composer.
   const [commentDialog, setCommentDialog] = useState(null);
   const [commentCategory, setCommentCategory] = useState('Forum');
   const [commentDraft, setCommentDraft] = useState('');
-  const [viewAllThreadId, setViewAllThreadId] = useState(null);
+  const [viewAllTopic, setViewAllTopic] = useState(null);
   const [aiScorePreview, setAiScorePreview] = useState(null);
   const [toastMessage, setToastMessage] = useState('');
 
@@ -453,16 +468,19 @@ export default function BottomCommunityTabs({
   const scoreFeed = usePagedQuestionFeed(activeTab === 'community-score' && hasSharedScores, loadScores);
   const { rows: forumPosts, setRows: setForumPosts } = forumFeed;
   const { rows: communityRows, setRows: setCommunityRows } = scoreFeed;
+  const viewAllThread = viewAllTopic && (viewAllTopic.type === 'forum' ? forumPosts : communityRows).find(row => row.id === viewAllTopic.id);
+  const loadThread = useCallback(page => fetchDiscussionReplies(viewAllTopic, page), [viewAllTopic]);
+  const threadFeed = usePagedQuestionFeed(Boolean(viewAllThread), loadThread);
 
-  async function changeSharing(item, shared) {
+  async function changeSharing(item, shared, scoreOnly = false) {
     setSavingShare(true);
     try {
-      await setCommunityScoreShared(item.evaluationId, shared);
-      onSharingChange(item.id, shared);
+      const visibility = await setCommunityScoreShared(item.evaluationId, shared, scoreOnly);
+      onSharingChange(item.id, visibility);
       if (!shared) setCommunityRows((prev) => prev.filter((row) => row.id !== item.id));
       if (activeTab === 'community-score') scoreFeed.refresh();
       setShareModalRow(null);
-      const label = sharesAnswerScores ? 'Score' : 'Recording';
+      const label = shared && isSpeaking && !scoreOnly ? 'Recording' : 'Score';
       triggerToast(shared ? `${label} shared with Community Score.` : `${label} removed from Community Score.`);
       return true;
     } catch (error) {
@@ -487,7 +505,38 @@ export default function BottomCommunityTabs({
   const filteredMine = myScores.filter(item => myTier === 'All Scores' || scoreTier(item.score) === myTier);
   if (mySort === 'highest') filteredMine.sort((a, b) => b.score - a.score);
   const visibleMine = showAllMine ? filteredMine : filteredMine.slice(0, 5);
-  const viewAllThread = forumPosts.find((p) => p.id === viewAllThreadId) || null;
+
+  function discussion(type, row) {
+    return { type, id: row.id, topicId: type === 'forum' ? row.postId : row.evaluationId, questionCode };
+  }
+
+  function openReply(type, row, reply) {
+    setCommentDraft('');
+    setCommentDialog({ mode: 'reply', topic: discussion(type, row), replyToId: reply?.replyId, author: reply?.author ?? row.author });
+  }
+
+  async function refreshReplies(topic) {
+    if (viewAllTopic?.type === topic.type && viewAllTopic.id === topic.id) threadFeed.refresh();
+    try {
+      const page = await fetchDiscussionReplies(topic);
+      const setRows = topic.type === 'forum' ? setForumPosts : setCommunityRows;
+      setRows(rows => rows.map(row => row.id === topic.id
+        ? { ...row, replies: page.items.slice(0, 2), hasMoreReplies: page.items.length > 2 || page.nextOffset != null }
+        : row));
+    } catch {
+      (topic.type === 'forum' ? forumFeed : scoreFeed).refresh();
+    }
+  }
+
+  function confirmDeleteReply(topic, replyId) {
+    setPendingCommunityDelete({
+      title: 'Delete Reply?', message: 'Are you sure you want to delete your reply?',
+      onConfirm: async () => {
+        await deleteDiscussionReply(topic, replyId);
+        await refreshReplies(topic);
+      },
+    });
+  }
 
   const handleCopyShareLink = (url) => {
     try {
@@ -522,81 +571,32 @@ export default function BottomCommunityTabs({
     const text = commentDraft.trim();
     if (!text || !commentDialog || savingComment) return;
 
-    const now = new Date();
-    const dateOnly = now.toLocaleDateString('en-GB');
-    const createdAt = `${dateOnly} ${now.toTimeString().slice(0, 5)}`;
-
-    if (commentDialog.mode === 'new-post') {
-      setSavingComment(true);
-      try {
+    setSavingComment(true);
+    try {
+      if (commentDialog.mode === 'new-post') {
         await saveQuestionForumPost(questionCode, { answerText: text, category: commentCategory });
         forumFeed.refresh();
-      } catch (error) {
-        notify.error(toFriendlyUserError(error, 'Could not post this comment.'));
-        return;
-      } finally {
-        setSavingComment(false);
-      }
-      if (commentCategory === 'Error') {
+        if (commentCategory === 'Error') emitPortalNotification({
+          title: 'You: reported an ERROR', refTag: formatQuestionReference(activeQuestion), kind: 'alert-chat',
+        });
+      } else {
+        const { topic, replyToId, author } = commentDialog;
+        await saveDiscussionReply(topic, { answerText: text, replyToId });
+        await refreshReplies(topic);
         emitPortalNotification({
-          title: 'You: reported an ERROR',
+          title: `You: replied to ${author || 'a student'}`,
           refTag: formatQuestionReference(activeQuestion),
-          kind: 'alert-chat',
+          kind: topic.type === 'forum' ? 'alert-chat' : 'reply',
         });
       }
-    } else if (commentDialog.mode === 'forum-reply') {
-      const targetPost = forumPosts.find((p) => p.id === commentDialog.targetId);
-      const replyEntry = {
-        id: `fpr-${Date.now()}`,
-        author: 'Student',
-        isOwn: true,
-        createdAt,
-        text,
-        likes: 0,
-      };
-      setForumPosts((prev) =>
-        prev.map((post) =>
-          post.id === commentDialog.targetId
-            ? { ...post, replies: [...(post.replies || []), replyEntry] }
-            : post
-        )
-      );
-      if (targetPost) {
-        emitPortalNotification({
-          title: `You: replied on ${targetPost.author}'s post for ${targetPost.badge.toUpperCase()}`,
-          refTag: formatQuestionReference(activeQuestion),
-          kind: 'alert-chat',
-        });
-      }
-    } else if (commentDialog.mode === 'community-reply') {
-      const targetRow = communityRows.find((r) => r.id === commentDialog.targetId);
-      const replyEntry = {
-        id: `csr-${Date.now()}`,
-        author: 'Student',
-        isOwn: true,
-        createdAt,
-        text,
-        likes: 0,
-      };
-      setCommunityRows((prev) =>
-        prev.map((row) =>
-          row.id === commentDialog.targetId
-            ? { ...row, replies: [...(row.replies || []), replyEntry] }
-            : row
-        )
-      );
-      if (targetRow) {
-        emitPortalNotification({
-          title: `You: replied on ${targetRow.author}'s post`,
-          refTag: formatQuestionReference(activeQuestion),
-          kind: 'reply',
-        });
-      }
+      setCommentDraft('');
+      setCommentDialog(null);
+      triggerToast('Posted successfully!');
+    } catch (error) {
+      notify.error(toFriendlyUserError(error, 'Could not post this comment.'));
+    } finally {
+      setSavingComment(false);
     }
-
-    setCommentDraft('');
-    setCommentDialog(null);
-    triggerToast('Posted successfully!');
   };
 
   return (
@@ -683,7 +683,7 @@ export default function BottomCommunityTabs({
                           <Headphones className="size-4" />
                         </button>
                       )}
-                      {(!sharesAnswerScores || (item.evaluationId && (item.reorderReview || item.dragDropReview))) && <button
+                      {(!sharesAnswerScores || (hasSharedScores && item.evaluationId && item.communityScoreState !== 'private')) && <button
                         type="button"
                         onClick={() => setShareModalRow(item)}
                         aria-label={sharesAnswerScores ? 'Share score with community' : 'Share answer link'}
@@ -773,8 +773,6 @@ export default function BottomCommunityTabs({
             {forumPosts.map((post) => {
               const liked = likedIds.includes(post.id);
               const likesTotal = (post.likes || 0) + (liked ? 1 : 0);
-              const replies = post.replies || [];
-              const previewReplies = replies.slice(0, 2);
 
               return (
                 <div
@@ -828,10 +826,7 @@ export default function BottomCommunityTabs({
                       )}
                       <button
                         type="button"
-                        onClick={() => {
-                          setCommentDraft('');
-                          setCommentDialog({ mode: 'forum-reply', targetId: post.id });
-                        }}
+                        onClick={() => openReply('forum', post)}
                         aria-label="Reply in forum"
                         className="p-1 hover:text-[#1db3a8] cursor-pointer"
                       >
@@ -852,34 +847,18 @@ export default function BottomCommunityTabs({
                   </div>
 
                   <NestedReplyList
-                    replies={previewReplies}
+                    replies={post.replies}
                     likedIds={likedIds}
                     onToggleLike={toggleLikedId}
-                    onReply={() => {
-                      setCommentDraft('');
-                      setCommentDialog({ mode: 'forum-reply', targetId: post.id });
-                    }}
-                    onDeleteOwn={(replyId) =>
-                      setPendingCommunityDelete({
-                        title: 'Delete Reply?',
-                        message: 'Are you sure you want to delete your reply?',
-                        onConfirm: () =>
-                          setForumPosts((prev) =>
-                            prev.map((p) =>
-                              p.id === post.id
-                                ? { ...p, replies: p.replies.filter((r) => r.id !== replyId) }
-                                : p
-                            )
-                          ),
-                      })
-                    }
+                    onReply={reply => openReply('forum', post, reply)}
+                    onDeleteOwn={replyId => confirmDeleteReply(discussion('forum', post), replyId)}
                   />
 
-                  {replies.length > 2 && (
+                  {post.hasMoreReplies && (
                     <div className="mt-2 ml-8 sm:ml-10">
                       <button
                         type="button"
-                        onClick={() => setViewAllThreadId(post.id)}
+                        onClick={() => setViewAllTopic(discussion('forum', post))}
                         className="inline-flex items-center gap-1 text-xs font-semibold text-[#1db3a8] hover:underline cursor-pointer"
                       >
                         <span>View All</span>
@@ -899,7 +878,7 @@ export default function BottomCommunityTabs({
                 onClick={forumFeed.loadMore} disabled={forumFeed.loading}
                 className={moreButton}
               >
-                {forumFeed.loading ? 'Loading…' : 'View More'}
+                {forumFeed.loading ? 'Loading…' : 'Load more'}
               </button>
             </div>
           )}
@@ -936,17 +915,14 @@ export default function BottomCommunityTabs({
                       <ScoreButtons item={item} taskMeta={taskMeta}
                         onOpen={() => setAiScorePreview(buildModalPayload(taskMeta, activeQuestion, item))} />
                       <div className="flex items-center gap-2 text-slate-400 text-xs ml-auto">
-                        {isSpeaking && (item.audioUrl || !item.isSilent) && <button type="button" aria-label="Listen to recording"
+                        {isSpeaking && item.audioUrl && <button type="button" aria-label="Listen to recording"
                           aria-expanded={openRecording === item.id} className="p-1 hover:text-[#1db3a8] cursor-pointer"
                           onClick={() => setOpenRecording(openRecording === item.id ? null : item.id)}>
                           <Headphones className="size-5" />
                         </button>}
                         <button
                           type="button"
-                          onClick={() => {
-                            setCommentDraft('');
-                            setCommentDialog({ mode: 'community-reply', targetId: item.id });
-                          }}
+                          onClick={() => openReply('score', item)}
                           aria-label="Comment on community score"
                           className="p-1 hover:text-[#1db3a8] cursor-pointer"
                         >
@@ -966,7 +942,7 @@ export default function BottomCommunityTabs({
                       </div>
                     </div>
 
-                    {isSpeaking && (item.audioUrl || !item.isSilent) && openRecording === item.id && (
+                    {isSpeaking && item.audioUrl && openRecording === item.id && (
                       <div className="mt-3">
                         <AudioWaveformPlayer
                           bufferRecording
@@ -986,25 +962,18 @@ export default function BottomCommunityTabs({
                       replies={item.replies}
                       likedIds={likedIds}
                       onToggleLike={toggleLikedId}
-                      onReply={() => {
-                        setCommentDraft('');
-                        setCommentDialog({ mode: 'community-reply', targetId: item.id });
-                      }}
-                      onDeleteOwn={(replyId) =>
-                        setPendingCommunityDelete({
-                          title: 'Delete Reply?',
-                          message: 'Are you sure you want to delete your comment reply?',
-                          onConfirm: () =>
-                            setCommunityRows((prev) =>
-                              prev.map((row) =>
-                                row.id === item.id
-                                  ? { ...row, replies: row.replies.filter((r) => r.id !== replyId) }
-                                  : row
-                              )
-                            ),
-                        })
-                      }
+                      onReply={reply => openReply('score', item, reply)}
+                      onDeleteOwn={replyId => confirmDeleteReply(discussion('score', item), replyId)}
                     />
+                    {item.hasMoreReplies && (
+                      <div className="mt-2 ml-8 sm:ml-10">
+                        <button type="button" onClick={() => setViewAllTopic(discussion('score', item))}
+                          className="inline-flex items-center gap-1 text-xs font-semibold text-[#1db3a8] hover:underline cursor-pointer">
+                          <span>View All</span>
+                          <ChevronRight className="w-3.5 h-3.5" />
+                        </button>
+                      </div>
+                    )}
                   </div>
                 );
               })}
@@ -1016,7 +985,7 @@ export default function BottomCommunityTabs({
                     onClick={scoreFeed.loadMore} disabled={scoreFeed.loading}
                     className={moreButton}
                   >
-                    {scoreFeed.loading ? 'Loading…' : 'View More'}
+                    {scoreFeed.loading ? 'Loading…' : 'Load more'}
                   </button>
                 </div>
               )}
@@ -1025,15 +994,15 @@ export default function BottomCommunityTabs({
         </div>
       )}
 
-      {/* View All Forum Thread Modal */}
+      {/* Discussion thread modal */}
       {viewAllThread && (
         <div
           data-page-scroll-lock="always"
           className="fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-xs flex items-center justify-center p-4"
-          onClick={() => setViewAllThreadId(null)}
+          onClick={() => setViewAllTopic(null)}
         >
           <div
-            className="w-full max-w-3xl rounded-2xl bg-white shadow-2xl overflow-hidden"
+            className="w-full max-w-3xl max-h-[90dvh] rounded-2xl bg-white shadow-2xl overflow-y-auto overscroll-contain"
             onClick={(e) => e.stopPropagation()}
           >
             <div className="bg-[#45d0c7] px-5 py-3 text-white flex items-center justify-between">
@@ -1041,7 +1010,7 @@ export default function BottomCommunityTabs({
               <h3 className="text-base font-extrabold">View All</h3>
               <button
                 type="button"
-                onClick={() => setViewAllThreadId(null)}
+                onClick={() => setViewAllTopic(null)}
                 aria-label="Close View All modal"
                 className="w-6 h-6 rounded-full bg-white text-[#45d0c7] flex items-center justify-center cursor-pointer"
               >
@@ -1071,10 +1040,10 @@ export default function BottomCommunityTabs({
                     <div>
                       <div className="flex items-center gap-2">
                         <span className="font-bold text-slate-800">{viewAllThread.author}</span>
-                        <span className="text-[11px] text-slate-400">{viewAllThread.createdAt}</span>
-                        <span className="rounded bg-[#34d364] px-2 py-0.5 text-[10px] font-bold text-white">
+                        <span className="text-[11px] text-slate-400">{viewAllThread.createdAt || viewAllThread.timestamp}</span>
+                        {viewAllThread.badge && <span className="rounded bg-[#34d364] px-2 py-0.5 text-[10px] font-bold text-white">
                           {viewAllThread.badge}
-                        </span>
+                        </span>}
                       </div>
                       {viewAllThread.text && <p className="text-slate-700">{viewAllThread.text}</p>}
                     </div>
@@ -1082,28 +1051,21 @@ export default function BottomCommunityTabs({
                 </div>
 
                 <NestedReplyList
-                  replies={viewAllThread.replies}
+                  replies={threadFeed.rows}
                   likedIds={likedIds}
                   onToggleLike={toggleLikedId}
-                  onReply={() => {
-                    setCommentDraft('');
-                    setCommentDialog({ mode: 'forum-reply', targetId: viewAllThread.id });
-                  }}
-                  onDeleteOwn={(replyId) =>
-                    setPendingCommunityDelete({
-                      title: 'Delete Reply?',
-                      message: 'Are you sure you want to delete this reply?',
-                      onConfirm: () =>
-                        setForumPosts((prev) =>
-                          prev.map((p) =>
-                            p.id === viewAllThread.id
-                              ? { ...p, replies: p.replies.filter((r) => r.id !== replyId) }
-                              : p
-                          )
-                        ),
-                    })
-                  }
+                  onReply={reply => openReply(viewAllTopic.type, viewAllThread, reply)}
+                  onDeleteOwn={replyId => confirmDeleteReply(viewAllTopic, replyId)}
                 />
+                {threadFeed.loading && !threadFeed.rows.length && <CyanBarsLoader label="Loading replies" />}
+                {threadFeed.error && <p role="alert" className="py-2 text-center text-sm text-rose-600">{threadFeed.error} <button type="button" className="underline" onClick={threadFeed.refresh}>Retry</button></p>}
+                {threadFeed.hasMore && (
+                  <div className="mt-3 flex justify-center">
+                    <button type="button" className={moreButton} onClick={threadFeed.loadMore} disabled={threadFeed.loading}>
+                      {threadFeed.loading ? 'Loading…' : 'Load more'}
+                    </button>
+                  </div>
+                )}
               </div>
             </div>
           </div>
@@ -1165,7 +1127,7 @@ export default function BottomCommunityTabs({
                     })}
                   </div>
                 ) : (
-                  <span />
+                  <span className="text-xs text-slate-500">Replying to {commentDialog.author}</span>
                 )}
 
                 <button
@@ -1197,18 +1159,25 @@ export default function BottomCommunityTabs({
             </div>
             <h3 className="text-xl font-extrabold text-slate-900">{sharesAnswerScores ? 'Community Score' : 'Answer Link Generated'}</h3>
             <p className="text-xs sm:text-sm font-semibold text-slate-700 max-w-sm mx-auto leading-relaxed">
-              {sharesAnswerScores
-                ? 'Sharing shows your display name, score, and any saved answer details to other learners.'
+              {canManageCommunityScore
+                ? `Community Score shows your display name and score for listed attempts. You can choose to share your ${isSpeaking ? 'recording' : 'answer details'} too.`
                 : 'By sharing this, you are allowing others to access this score report with all your recorded responses.'}
             </p>
             {!sharesAnswerScores && <p className="text-xs text-slate-600 break-all px-2">
               {`https://ninetypte.com/v1/shared-user-score/${taskMeta.skill}/1/${shareModalRow.shareToken}`}
             </p>}
-            {shareModalRow.evaluationId && (sharesAnswerScores || (isSpeaking && shareModalRow.audioUrl?.startsWith('/api/media/voice/'))) && (
+            {canShareResponse && !shareModalRow.communityShared && (
               <button type="button" disabled={savingShare}
-                onClick={() => changeSharing(shareModalRow, !shareModalRow.communityShared)}
+                onClick={() => changeSharing(shareModalRow, true)}
                 className="rounded-full bg-[#168985] px-4 py-2 text-sm font-semibold text-white disabled:opacity-50">
-                {shareModalRow.communityShared ? 'Remove from Community Score' : sharesAnswerScores ? 'Share score with Community' : 'Share recording with Community'}
+                {isSpeaking ? 'Share recording with Community' : 'Share answer details with Community'}
+              </button>
+            )}
+            {canManageCommunityScore && (
+              <button type="button" disabled={savingShare}
+                onClick={() => changeSharing(shareModalRow, shareModalRow.communityScoreState === 'hidden', true)}
+                className="mx-auto block rounded-full border border-[#7ce0d9] px-4 py-2 text-sm font-semibold text-[#168985] disabled:opacity-50">
+                {shareModalRow.communityScoreState === 'hidden' ? 'Show score in Community' : 'Remove from Community Score'}
               </button>
             )}
             <div className="grid grid-cols-2 gap-4 pt-2 max-w-sm mx-auto">
@@ -1256,7 +1225,7 @@ export default function BottomCommunityTabs({
                 disabled={savingShare}
                 onClick={async () => {
                   const item = myScores.find(row => row.id === deleteTargetId);
-                  if (item?.communityShared && !await changeSharing(item, false)) return;
+                  if (hasSharedScores && (item?.communityShared || item?.communityScoreState === 'listed') && !await changeSharing(item, false)) return;
                   onDeleteMyScore(deleteTargetId);
                   setDeleteTargetId(null);
                   notify.deleted('Deleted practice attempt from My Score.');

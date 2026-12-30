@@ -1,3 +1,4 @@
+import { In, IsNull } from 'typeorm';
 import { scalarFields } from '../../database/parameters.js';
 import { ensureTables } from '../../database/schema.js';
 import { getDataSource } from '../../config/database.js';
@@ -8,9 +9,12 @@ import { getTypedBlanksReview, TYPED_BLANKS_TASK } from '../question-bank/typedB
 import { getHiwReview, HIW_TASK } from '../question-bank/highlightIncorrect.js';
 import { getDictationReview, WFD_TASK } from '../question-bank/writeFromDictation.js';
 import { visibleLearningData } from '../learning-data/learningDataPolicy.js';
+import { listBlockedLearningOwners } from '../learning-data/learningDataAccess.js';
 import { communityPageResult } from '../../shared/communityPages.js';
 import { readCommunityScorePage } from './communityScoreList.js';
 import { getOwnedVoiceAssetKey } from '../media/media.model.js';
+import { User } from '../auth/user.entity.js';
+import { readCommunityReplyPreviews } from '../practice/communityReplies.model.js';
 
 let aiTablesReadyPromise = null;
 
@@ -100,7 +104,7 @@ export async function listUserAiEvaluations(userId, { track, skill, taskSlug, qu
   const scoped = [track, skill, taskSlug].every(value => typeof value === 'string' && value.length > 0);
   const query = source.createQueryBuilder()
     .select([
-      'e.id AS id', 'c.evaluation_id IS NOT NULL AS communityShared', 'source_type AS sourceType',
+      'e.id AS id', 'c.evaluation_id IS NOT NULL AS communityShared', 'e.community_score_state AS communityScoreState', 'source_type AS sourceType',
       'source_ref_id AS sourceRefId', 'track', 'skill',
       'task_slug AS taskSlug', 'overall_score AS overallScore', 'content_score AS contentScore',
       'pronunciation_score AS pronunciationScore', 'fluency_score AS fluencyScore', 'grammar_score AS grammarScore',
@@ -143,89 +147,86 @@ export async function findPracticeAttemptForSample(userId, { evaluationId, track
   return row ? { breakdown: parseJsonColumn(row.breakdown, null) } : null;
 }
 
-export async function setCommunityScoreShared(user, evaluationId, shared) {
-  const source = await getDataSource('aiEval');
-  const attempt = await source.getRepository('ai_evaluations').createQueryBuilder()
-    .select(['skill', 'task_slug AS taskSlug', 'recording_url AS url', 'breakdown_json AS breakdown'])
-    .where("id = :evaluationId AND user_id = :id AND source_type = 'practice'", scalarFields({ evaluationId, id: user.id }))
-    .andWhere(visibleLearningData('ai_evaluations'))
-    .andWhere("(skill = 'speaking' OR (skill = 'reading' AND task_slug IN (:reorderTask, :dragDropTask)) OR (skill = 'listening' AND task_slug IN (:typedBlanksTask, :hiwTask, :wfdTask)))",
-      { reorderTask: REORDER_TASK, dragDropTask: DRAG_DROP_TASK, typedBlanksTask: TYPED_BLANKS_TASK, hiwTask: HIW_TASK, wfdTask: WFD_TASK })
-    .getRawOne();
-  if (!attempt) return false;
-  if (shared) {
-    if (attempt.skill === 'speaking') {
-      if (!await getOwnedVoiceAssetKey(attempt.url, Number(user.id))) return false;
-    } else {
-      const readReview = attempt.skill === 'listening'
-        ? attempt.taskSlug === HIW_TASK
-          ? getHiwReview
-          : attempt.taskSlug === WFD_TASK
-            ? getDictationReview
-            : getTypedBlanksReview
-        : attempt.taskSlug === REORDER_TASK
-          ? getReorderReview
-          : getDragDropReview;
-      if (!readReview(parseJsonColumn(attempt.breakdown, null))) return false;
-    }
-    await source.createQueryBuilder().insert().into('community_recordings')
-      .values(scalarFields({
-        evaluation_id: evaluationId,
-        author_name: String(user.name || 'Student').slice(0, 160),
-      }))
-      .orUpdate(['author_name'])
-      .updateEntity(false).execute();
-  } else {
-    await source.getRepository('community_recordings').delete(scalarFields({ evaluation_id: evaluationId }));
-  }
-  return true;
+const communityReviews = {
+  [`reading/${REORDER_TASK}`]: ['reorderReview', getReorderReview],
+  [`reading/${DRAG_DROP_TASK}`]: ['dragDropReview', getDragDropReview],
+  [`listening/${TYPED_BLANKS_TASK}`]: ['typedBlanksReview', getTypedBlanksReview],
+  [`listening/${HIW_TASK}`]: ['hiwReview', getHiwReview],
+  [`listening/${WFD_TASK}`]: ['dictationReview', getDictationReview],
+};
+
+const communityReview = (skill, taskSlug) => communityReviews[`${skill}/${taskSlug}`];
+export const supportsCommunityScore = (skill, taskSlug) => skill === 'speaking' || Boolean(communityReview(skill, taskSlug));
+
+function communityAttempt(source, id) {
+  return source.getRepository('ai_evaluations').createQueryBuilder('e')
+    .where("e.id = :id AND e.source_type = 'practice'", { id })
+    .andWhere(visibleLearningData('ai_evaluations', 'e'));
 }
 
-export async function listCommunityScores({ track, taskSlug, questionId, skill = 'speaking', ...page }) {
-  const isReading = taskSlug === REORDER_TASK || (skill === 'reading' && taskSlug === DRAG_DROP_TASK);
-  const isListeningTyped = skill === 'listening' && taskSlug === TYPED_BLANKS_TASK;
-  const isListeningHiw = skill === 'listening' && taskSlug === HIW_TASK;
-  const isListeningWfd = skill === 'listening' && taskSlug === WFD_TASK;
-  const effectiveSkill = isReading ? 'reading' : isListeningTyped || isListeningHiw || isListeningWfd ? 'listening' : 'speaking';
+export async function isVisibleCommunityScore(id, blocked) {
+  await ensureAiEvaluationTables();
   const source = await getDataSource('aiEval');
-  const rows = await readCommunityScorePage(source, { ...page, track, skill: effectiveSkill, taskSlug, questionId });
-  const result = communityPageResult(rows, page);
-  result.items = result.items.flatMap(row => {
-    const stats = parseJsonColumn(row.breakdown, {}) || {};
-    if (isReading || isListeningTyped || isListeningHiw || isListeningWfd) {
-      const isReorder = taskSlug === REORDER_TASK;
-      const reviewKey = isListeningHiw
-        ? 'hiwReview'
-        : isListeningWfd
-          ? 'dictationReview'
-          : isListeningTyped
-            ? 'typedBlanksReview'
-            : isReorder
-              ? 'reorderReview'
-              : 'dragDropReview';
-      const readReview = isListeningHiw
-        ? getHiwReview
-        : isListeningWfd
-          ? getDictationReview
-          : isListeningTyped
-            ? getTypedBlanksReview
-            : isReorder
-              ? getReorderReview
-              : getDragDropReview;
-      const review = readReview(stats);
-      if (!review) return [];
-      return [{ id: row.id, author: row.author, overallScore: row.overallScore, createdAt: row.createdAt, taskSlug,
-        skill: effectiveSkill, breakdown: { [reviewKey]: review, durationSeconds: stats.durationSeconds } }];
-    }
-    return [{ ...row, breakdown: {
-      waveformBars: stats.waveformBars,
-      durationSeconds: stats.durationSeconds,
-      detectedTranscript: stats.detectedTranscript,
-      speechTokens: stats.speechTokens,
-      wordStats: stats.wordStats,
-    } }];
+  const row = await communityAttempt(source, id).select(['e.user_id', 'e.skill', 'e.task_slug'])
+    .andWhere("e.community_score_state = 'listed'").getOne();
+  return Boolean(row && !blocked.includes(Number(row.user_id)) && supportsCommunityScore(row.skill, row.task_slug));
+}
+
+export async function setCommunityScoreShared(user, evaluationId, shared, { scoreOnly = false } = {}) {
+  const source = await getDataSource('aiEval');
+  const attempt = await communityAttempt(source, evaluationId).andWhere('e.user_id = :userId', { userId: user.id }).getOne();
+  const readReview = communityReview(attempt?.skill, attempt?.task_slug)?.[1];
+  if (!attempt || attempt.community_score_state === 'private' || !supportsCommunityScore(attempt.skill, attempt.task_slug)) return false;
+  if (shared && !scoreOnly) {
+    const allowed = attempt.skill === 'speaking'
+      ? await getOwnedVoiceAssetKey(attempt.recording_url, Number(user.id))
+      : readReview(parseJsonColumn(attempt.breakdown_json, null));
+    if (!allowed) return false;
+  }
+  return source.transaction(async (manager) => {
+    await manager.getRepository('ai_evaluations').update(evaluationId, { community_score_state: shared ? 'listed' : 'hidden' });
+    const details = manager.getRepository('community_recordings');
+    if (!shared || scoreOnly) await details.delete({ evaluation_id: evaluationId });
+    else await details.createQueryBuilder().insert().values({ evaluation_id: evaluationId, author_name: String(user.name || 'Student').slice(0, 160) })
+      .orUpdate(['author_name']).updateEntity(false).execute();
+    return true;
   });
-  return result;
+}
+
+function scoreCards(review, skill, overallScore) {
+  const label = skill[0].toUpperCase() + skill.slice(1);
+  const cards = review?.scoreCards ?? [{ label, score: review?.score ?? Math.round(Number(overallScore) || 0), max: review?.max ?? 90 }];
+  return cards.filter(card => ['Speaking', 'Writing', 'Reading', 'Listening'].includes(card?.label) &&
+    Number.isFinite(card.score) && Number.isFinite(card.max) && card.max > 0).map(({ label, score, max }) => ({ label, score, max }));
+}
+
+export async function listCommunityScores({ track, taskSlug, questionId, skill = taskSlug === REORDER_TASK ? 'reading' : 'speaking', ...page }) {
+  if (!supportsCommunityScore(skill, taskSlug)) return { items: [], nextOffset: null };
+  const [source, blocked] = await Promise.all([getDataSource('aiEval'), listBlockedLearningOwners()]);
+  const rows = await readCommunityScorePage(source, { ...page, track, skill, taskSlug, questionId, blocked });
+  const result = communityPageResult(rows, page);
+  if (!result.items.length) return result;
+  const auth = await getDataSource('auth');
+  const authors = await auth.getRepository(User).find({ select: { id: true, name: true },
+    where: { id: In(result.items.map(row => Number(row.userId))), deletedAt: IsNull() } });
+  const names = new Map(authors.map(({ id, name }) => [id, name]));
+  const [reviewKey, readReview] = communityReview(skill, taskSlug) ?? [];
+  result.items = result.items.flatMap(row => {
+    const name = names.get(Number(row.userId));
+    if (!name) return [];
+    const stats = parseJsonColumn(row.breakdown, {}) || {};
+    const review = readReview?.(stats);
+    const shareResponse = Boolean(row.responseShared && (skill === 'speaking' || review));
+    return [{ id: row.id, author: row.sharedAuthor || name, overallScore: row.overallScore, createdAt: row.createdAt, taskSlug, skill,
+      communitySummary: !shareResponse, communityScoreCards: scoreCards(review, skill, row.overallScore),
+      ...(shareResponse && (skill === 'speaking' ? {
+        recordingUrl: row.recordingUrl, contentScore: row.contentScore, pronunciationScore: row.pronunciationScore, fluencyScore: row.fluencyScore,
+        breakdown: { waveformBars: stats.waveformBars, durationSeconds: stats.durationSeconds, detectedTranscript: stats.detectedTranscript,
+          speechTokens: stats.speechTokens, wordStats: stats.wordStats },
+      } : { breakdown: { [reviewKey]: review, durationSeconds: stats.durationSeconds } })),
+    }];
+  });
+  return { ...result, items: await readCommunityReplyPreviews('score', result.items, blocked) };
 }
 
 export async function isCommunityRecordingShared(fileUrl, ownerId) {
@@ -233,7 +234,7 @@ export async function isCommunityRecordingShared(fileUrl, ownerId) {
   const shared = await source.createQueryBuilder().select('c.evaluation_id', 'id')
     .from('community_recordings', 'c')
     .innerJoin('ai_evaluations', 'e', 'e.id = c.evaluation_id')
-    .where("e.skill = 'speaking' AND e.recording_url = :fileUrl AND e.user_id = :ownerId", { fileUrl, ownerId })
+    .where("e.skill = 'speaking' AND e.community_score_state = 'listed' AND e.recording_url = :fileUrl AND e.user_id = :ownerId", { fileUrl, ownerId })
     .andWhere(visibleLearningData('ai_evaluations', 'e'))
     .limit(1).getRawOne();
   return Boolean(shared);
@@ -257,7 +258,7 @@ function toFiniteScoreOrNull(value) {
   return Number.isFinite(num) ? num : null;
 }
 
-export async function saveAiEvaluation(userId, payload, { createdAt } = {}) {
+export async function saveAiEvaluation(userId, payload, { createdAt, listInCommunity = false } = {}) {
   const source = await getDataSource('aiEval');
   const res = await source.createQueryBuilder().insert().into('ai_evaluations')
     .values(scalarFields({
@@ -275,6 +276,7 @@ export async function saveAiEvaluation(userId, payload, { createdAt } = {}) {
       spelling_score: toFiniteScoreOrNull(payload.spellingScore),
       vocabulary_score: toFiniteScoreOrNull(payload.vocabularyScore),
       recording_url: payload.recordingUrl ? String(payload.recordingUrl).slice(0, 512) : null,
+      community_score_state: listInCommunity ? 'listed' : 'private',
       feedback_summary: payload.feedbackSummary ? String(payload.feedbackSummary) : null,
       breakdown_json: payload.breakdown ? serializeJsonParam(payload.breakdown, null) : null,
       model_version: String(payload.modelVersion || 'ninetypte-v1').slice(0, 48),

@@ -2,6 +2,8 @@ import { Router } from 'express';
 import { rateLimit } from 'express-rate-limit';
 import { requireStudentPortal, requireDashboardPermission } from '../auth/auth.middleware.js';
 import { requireLiveLearning } from '../learning-data/learningDataAccess.js';
+import { registerCommunityReplyRoutes } from '../practice/communityReplies.routes.js';
+import { isVisibleCommunityScore } from './aiEvaluation.model.js';
 import {
   createDirectEvaluation,
   evaluatePracticeAttempt,
@@ -36,6 +38,9 @@ const quickDiagnosticLimit = rateLimit({
 
 aiEvaluationRouter.get('/', requireStudentPortal, requireLiveLearning, getUserEvaluations);
 aiEvaluationRouter.get('/community', requireStudentPortal, getCommunityScores);
+registerCommunityReplyRoutes(aiEvaluationRouter, {
+  path: '/community/:id/replies', type: 'score', findTopic: (_req, id, blocked) => isVisibleCommunityScore(id, blocked),
+});
 aiEvaluationRouter.put('/:id/community', requireStudentPortal, requireLiveLearning, updateCommunityScoreSharing);
 aiEvaluationRouter.get('/status', requireDashboardPermission('ai-scoring'), getScoringEngineStatus);
 aiEvaluationRouter.put('/config', requireDashboardPermission('ai-scoring'), updateAiEngineConfig);

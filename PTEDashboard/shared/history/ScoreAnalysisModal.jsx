@@ -524,6 +524,14 @@ export default function ScoreAnalysisModal({ taskMeta, row, onClose, children })
 
         {/* Body by Task Variant */}
         <div key={row.id || row.qid} className="min-h-0 space-y-4 overflow-y-auto overscroll-contain p-5 sm:p-6">
+          {taskMeta.modalType === 'summary' && (
+            <div className="flex flex-wrap justify-center gap-3">
+              {row.scoreCards.map(({ label, score, max }) => {
+                const style = getHeaderSkillStyle(label);
+                return <ScoreRingCard key={label} label={label} score={score} max={max} accentClass={style.bg} ringColor={style.ring} />;
+              })}
+            </div>
+          )}
           {taskMeta.modalType === 'speaking' && (
             <>
               <ScoreOverview labels={taskMeta.scoreLabels} scores={row.scores} enablingSkills={row.enablingSkills} />

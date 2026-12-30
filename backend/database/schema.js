@@ -67,7 +67,7 @@ const addedColumns = {
   user_profiles: ['dashboard_preferences_json'],
   questions: ['audio_url', 'image_url', 'image_type', 'video_url', 'prompt_document_json', 'published_tracks', 'core_inherited', 'core_link_draft'],
   media_assets: ['storage_path', 'original_name', 'trashed_at', 'purge_started_at', 'recording_origin_owner_id', 'recording_move_path'],
-  ai_evaluations: ['recording_url'],
+  ai_evaluations: ['recording_url', 'community_score_state'],
   community_answers: ['category'],
   promo_coupons: ['trashed_at', 'starts_at', 'max_uses_per_user', 'audience', 'new_user_days', 'eligible_user_ids', 'is_draft', 'system_key'],
   discount_redemptions: ['audience', 'welcome_user_id', 'offer_id'],

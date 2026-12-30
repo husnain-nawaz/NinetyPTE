@@ -6,6 +6,7 @@ import { ensureQuestionAppearanceTable } from './questionAppearances.model.js';
 import { visibleLearningData } from '../learning-data/learningDataPolicy.js';
 import { listBlockedLearningOwners } from '../learning-data/learningDataAccess.js';
 import { COMMUNITY_DISPLAY_LIMIT, COMMUNITY_PAGE_SIZE, communityPageResult } from '../../shared/communityPages.js';
+import { ensureCommunityReplies, readCommunityReplyPreviews } from './communityReplies.model.js';
 
 /**
  * Ensures Practice Arena attempts, notes, community answers, and issue reports exist in `u340392193_npte_practice`.
@@ -71,7 +72,17 @@ export async function listCommunityAnswers(questionCode, { offset }) {
     .limit(Math.min(COMMUNITY_PAGE_SIZE + 1, COMMUNITY_DISPLAY_LIMIT - offset));
   if (blocked.length) query.andWhere('user_id NOT IN (:...blocked)', { blocked });
   const rows = await query.getRawMany();
-  return communityPageResult(rows, { offset });
+  const page = communityPageResult(rows, { offset });
+  return { ...page, items: await readCommunityReplyPreviews('forum', page.items, blocked) };
+}
+
+export async function isVisibleForumPost(questionCode, id, blocked) {
+  await ensurePracticeTables();
+  const source = await getDataSource('practice');
+  const post = await source.getRepository('community_answers').createQueryBuilder('p').select('p.user_id')
+    .where('p.id = :id AND p.question_code = :questionCode', { id, questionCode })
+    .andWhere(visibleLearningData('community_answers', 'p')).getOne();
+  return Boolean(post && !blocked.includes(Number(post.user_id)));
 }
 
 export async function createCommunityAnswer(user, questionCode, answerText, category) {
@@ -89,9 +100,14 @@ export async function createCommunityAnswer(user, questionCode, answerText, cate
 }
 
 export async function deleteCommunityAnswer(userId, questionCode, id) {
+  await ensureCommunityReplies();
   const source = await getDataSource('practice');
-  const result = await source.createQueryBuilder().delete().from('community_answers')
-    .where('id = :id AND user_id = :userId AND question_code = :questionCode', { id, userId, questionCode })
-    .andWhere(visibleLearningData('community_answers')).execute();
-  return result.affected > 0;
+  return source.transaction(async (manager) => {
+    const result = await manager.createQueryBuilder().delete().from('community_answers')
+      .where('id = :id AND user_id = :userId AND question_code = :questionCode', { id, userId, questionCode })
+      .andWhere(visibleLearningData('community_answers')).execute();
+    if (!result.affected) return false;
+    await manager.getRepository('community_replies').delete({ topic_type: 'forum', topic_id: id });
+    return true;
+  });
 }

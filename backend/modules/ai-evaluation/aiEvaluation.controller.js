@@ -66,16 +66,16 @@ export const getCommunityScores = asyncHandler(async (req, res) => {
 });
 
 export const updateCommunityScoreSharing = asyncHandler(async (req, res) => {
-  const { shared } = req.body || {};
+  const { shared, scoreOnly = false } = req.body || {};
   const id = Number(req.params.id);
-  if (typeof shared !== 'boolean' || !Number.isSafeInteger(id) || id < 1) {
+  if (typeof shared !== 'boolean' || typeof scoreOnly !== 'boolean' || !Number.isSafeInteger(id) || id < 1) {
     return sendError(res, 'Invalid attempt or sharing setting.', 400);
   }
   await ensureAiEvaluationTables();
-  if (!await saveLearningChange(req.user.id, req.learningStartedAt, () => setCommunityScoreShared(req.user, id, shared))) {
+  if (!await saveLearningChange(req.user.id, req.learningStartedAt, () => setCommunityScoreShared(req.user, id, shared, { scoreOnly }))) {
     return sendError(res, 'This attempt is unavailable for community sharing.', 404);
   }
-  return sendSuccess(res, { shared });
+  return sendSuccess(res, { shared: shared && !scoreOnly, visible: shared });
 });
 
 export const getScoringEngineStatus = asyncHandler(async (req, res) => {

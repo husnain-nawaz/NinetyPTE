@@ -9,6 +9,7 @@ const payloads = {
   practice_attempts: ['response_text'],
   voice_pitch_results: ['samples_json'],
   community_answers: ['answer_text'],
+  community_replies: ['answer_text'],
   question_issue_reports: ['reason'],
   practice_notes: ['note_text'],
   practice_vocab_words: ['word', 'note', 'ipa'],
