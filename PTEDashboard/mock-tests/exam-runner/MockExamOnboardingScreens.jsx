@@ -655,11 +655,11 @@ export function PersonalIntroductionScreen({ darkMode, onPhaseChange }) {
 /**
  * Onboarding Step 7: Transition screen right before Part 1 breakdown.
  */
-export function ReadyToStartTestScreen({ darkMode }) {
+export function ReadyToStartTestScreen({ darkMode, nextLabel = 'Next' }) {
   return (
     <div className="space-y-8 max-w-2xl">
       <p className={`text-xs sm:text-[13px] font-bold ${darkMode ? 'text-white' : 'text-slate-900'}`}>
-        You are now about to start your test. Click &quot;Next&quot; to proceed.
+        You are now about to start your test. Click &quot;{nextLabel}&quot; to proceed.
       </p>
 
       <div className="pl-2">

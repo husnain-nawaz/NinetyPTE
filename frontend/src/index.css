@@ -138,6 +138,10 @@ html:has([data-practice-word-drag-preview]) * {
     --page-overscroll: none;
   }
 
+  html:has([data-mock-exam-workspace]) {
+    scrollbar-gutter: auto;
+  }
+
   :where(dialog:modal, [aria-modal="true"], [data-page-scroll-lock]) {
     overscroll-behavior: contain;
   }

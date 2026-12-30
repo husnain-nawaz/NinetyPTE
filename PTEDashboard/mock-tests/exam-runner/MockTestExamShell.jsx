@@ -1,10 +1,11 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { AudioLines, BookOpen, Clock, Maximize2, Minimize2, Moon, Sun } from 'lucide-react';
+import { AudioLines } from 'lucide-react';
 import { advanceMockTiming, expireMockTiming, mockTimingDeadlines } from '../../../backend/shared/mockTestTiming.js';
 import { useNavigate } from 'react-router-dom';
 import MockReportIssueModal, { MockActionToast } from '../MockReportIssueModal';
 import ExamCentreNoiseModal from './ExamCentreNoiseModal';
 import { ExamNextConfirmDialog, ExamNoticeDialog } from './ExamDialogs';
+import { MockExamFooter, MockExamHeader } from './MockExamChrome';
 import {
   HeadphoneCheckScreen,
   HeadphoneReminderScreen,
@@ -447,10 +448,6 @@ export default function MockTestExamShell({
     }));
   };
 
-  const chromeBarClass = darkMode
-    ? 'bg-[#2b2b2b] text-zinc-100 border-zinc-700'
-    : 'bg-[#bdbdbd] text-slate-900 border-white/70';
-
   const bodySurfaceClass = darkMode ? 'bg-[#333333] text-zinc-100' : 'bg-white text-slate-800';
 
   const showTopCounterHUD =
@@ -478,7 +475,7 @@ export default function MockTestExamShell({
           : null;
 
   return (
-    <div data-page-scroll-lock="always" className="fixed inset-0 z-50 flex flex-col font-sans select-none">
+    <div data-mock-exam-workspace data-page-scroll-lock="always" className="fixed inset-0 z-50 flex flex-col font-sans select-none">
       {/* Pre-Exam Important Alert Popups */}
       {session.modalStep < 2 && (
         <ImportantExamModal modalStep={session.modalStep} onAcknowledge={handleAcknowledgeModal} />
@@ -523,89 +520,20 @@ export default function MockTestExamShell({
 
       <MockActionToast message={toastMessage} />
 
-      {/* Top Grey Title Bar (Test Name on Left + Time Remaining / Item Counter on Right) */}
-      <header className={`h-11 px-4 sm:px-6 flex items-center justify-between border-b shrink-0 ${chromeBarClass}`}>
-        <span className="text-sm sm:text-base font-medium truncate">
-          NinetyPTE - {testItem.title}
-        </span>
-
-        {showTopCounterHUD && !completedScore && (
-          <div className="text-right text-[11px] leading-tight shrink-0">
-            <p className="inline-flex items-center justify-end gap-1.5 font-medium">
-              <Clock className="w-3 h-3 opacity-80" />
-              <span>
-                Time Remaining:{' '}
-                <span className="text-[#0c6c8a] dark:text-[#4dd0e1] font-semibold">
-                  {topTimerDisplay}
-                </span>
-              </span>
-            </p>
-            {topCounterLabel && (
-              <p className="flex items-center justify-end gap-1.5 font-medium mt-0.5">
-                <BookOpen className="w-3 h-3 opacity-75" />
-                <span>{topCounterLabel}</span>
-              </p>
-            )}
-          </div>
+      <MockExamHeader title={testItem.title}
+        section={session.stage === 'questions' ? activeQuestionItem?.partLabel : session.stage === 'completed' ? 'Score Summary' : ''}
+        timer={showTopCounterHUD && !completedScore ? topTimerDisplay : null} counter={topCounterLabel}
+        darkMode={darkMode} isFullscreen={isFullscreen} onFullscreen={handleToggleFullscreen} onThemeChange={handleToggleDarkMode}>
+        {!completedScore && !pendingPartIntro && session.stage === 'questions' && activeQuestionItem?.skillGroup === 'Speaking' && (
+          <button type="button" onClick={() => setNoiseModalOpen(true)} aria-label="Configure Exam Centre Noise" title="Exam Centre Noise"
+            className="relative flex size-7 cursor-pointer items-center justify-center rounded-full border border-white/60 bg-white/10 transition hover:bg-white/20">
+            <AudioLines aria-hidden="true" className="size-3.5" />
+            <span className={`absolute -top-1.5 -left-2.5 rounded-full px-1 text-[8px] font-extrabold leading-tight ${examNoise.enabled ? 'bg-[#3dc8c1] text-white' : 'bg-[#e0f7fa] text-[#00738e]'}`}>
+              {examNoise.enabled ? 'On' : 'Off'}
+            </span>
+          </button>
         )}
-      </header>
-
-      {/* Deep Teal Exam Sub-Header Bar (Noise + Fullscreen + Dark/Light Mode) */}
-      <div className="h-9 bg-[#00738e] text-white px-4 sm:px-6 flex items-center justify-between gap-4 shrink-0">
-        <span className="text-[11px] font-medium opacity-95 truncate">
-          {session.stage === 'questions' && activeQuestionItem
-            ? `${activeQuestionItem.partLabel}`
-            : session.stage === 'completed'
-              ? 'Score Summary'
-              : ''}
-        </span>
-
-        <div className="flex items-center gap-3.5">
-          {!completedScore &&
-            !pendingPartIntro &&
-            session.stage === 'questions' &&
-            activeQuestionItem?.skillGroup === 'Speaking' && (
-              <button
-                type="button"
-                onClick={() => setNoiseModalOpen(true)}
-                aria-label="Configure Exam Centre Noise"
-                title="Exam Centre Noise"
-                className="relative w-7 h-7 rounded-full border border-white/60 bg-white/10 hover:bg-white/20 flex items-center justify-center cursor-pointer transition"
-              >
-                <AudioLines className="w-3.5 h-3.5" />
-                <span
-                  className={`absolute -top-1.5 -left-2.5 rounded-full px-1 text-[8px] font-extrabold leading-tight ${
-                    examNoise.enabled ? 'bg-[#3dc8c1] text-white' : 'bg-[#e0f7fa] text-[#00738e]'
-                  }`}
-                >
-                  {examNoise.enabled ? 'On' : 'Off'}
-                </span>
-              </button>
-            )}
-
-          <button
-            type="button"
-            onClick={handleToggleFullscreen}
-            aria-label={isFullscreen ? 'Exit fullscreen' : 'Enter fullscreen'}
-            title={isFullscreen ? 'Exit fullscreen' : 'Fullscreen'}
-            className="text-white hover:opacity-80 transition cursor-pointer"
-          >
-            {isFullscreen ? <Minimize2 className="w-4 h-4" /> : <Maximize2 className="w-4 h-4" />}
-          </button>
-
-          <button
-            type="button"
-            onClick={handleToggleDarkMode}
-            aria-label={darkMode ? 'Switch to light mode' : 'Switch to dark mode'}
-            title={darkMode ? 'Switch to light mode' : 'Switch to dark mode'}
-            className={`hover:opacity-85 transition cursor-pointer ${
-              darkMode ? 'text-[#facc15]' : 'text-white'
-            }`}
-          >
-            {darkMode ? <Sun className="w-4 h-4" /> : <Moon className="w-4 h-4" />}
-          </button>
-        </div>
-      </div>
+      </MockExamHeader>
 
       {/* Main Exam Content Viewport */}
       <main className={`flex-1 overflow-y-auto px-5 sm:px-10 py-6 sm:py-8 ${bodySurfaceClass}`}>
@@ -683,42 +611,12 @@ export default function MockTestExamShell({
         )}
       </main>
 
-      {/* Bottom Grey Footer Bar (Save & Exit on Left + Vertical Dividers + Next on Right) */}
       {!completedScore && (
-        <footer className={`h-12 flex items-stretch justify-between border-t shrink-0 ${chromeBarClass}`}>
-          <div className="border-r-2 border-white/85 px-4 sm:px-5 flex items-center">
-            <button
-              type="button"
-              onClick={() => onSaveAndExit(session)}
-              className={`rounded-full border px-4 py-1 text-xs font-medium shadow-2xs transition cursor-pointer ${
-                darkMode
-                  ? 'border-zinc-500 bg-zinc-700 text-zinc-100 hover:bg-zinc-600'
-                  : 'border-slate-300 bg-[#e9e9e9] text-slate-600 hover:bg-white'
-              }`}
-            >
-              Save &amp; Exit
-            </button>
-          </div>
-
-          <div className="flex-1 px-4 flex items-center text-[11px] opacity-80 truncate">
-            {session.stage === 'questions' && session.writingStyle
-              ? `Writing Style: ${session.writingStyle}`
-              : ''}
-          </div>
-
-          <div className="border-l-2 border-white/85 px-4 sm:px-6 flex items-center">
-            <button
-              type="button"
-              onClick={handleClickNextButton}
-              disabled={session.modalStep < 2}
-              className="min-w-[84px] rounded-full border border-[#0b4a7b] bg-linear-to-b from-[#49a0c4] to-[#125a82] hover:from-[#3d92b6] hover:to-[#0d4c6e] px-5 py-1 text-xs font-bold text-white shadow-sm disabled:opacity-50 cursor-pointer transition"
-            >
-              {session.stage === 'questions' && session.currentQuestionIndex === questionQueue.length - 1
-                ? 'Finish Test'
-                : 'Next'}
-            </button>
-          </div>
-        </footer>
+        <MockExamFooter darkMode={darkMode} onExit={() => onSaveAndExit(session)} onNext={handleClickNextButton}
+          nextDisabled={session.modalStep < 2}
+          nextLabel={session.stage === 'questions' && session.currentQuestionIndex === questionQueue.length - 1 ? 'Finish Test' : 'Next'}>
+          {session.stage === 'questions' && session.writingStyle && <span className="truncate">{`Writing Style: ${session.writingStyle}`}</span>}
+        </MockExamFooter>
       )}
     </div>
   );

@@ -26,7 +26,7 @@ import { isCustomMockId } from '../../backend/shared/customMockId.js';
 import { isFullMockQuestionCount } from '../../backend/shared/mockTestTiming.js';
 import { ListRowsSkeleton } from '../../frontend/src/components/common/LoadingSkeleton';
 import PublishedMockExam from './exam-runner/PublishedMockExam';
-import { mockExamRequest, readManagedResume, readManagedStart, writeManagedResume, writeManagedStart } from './managedMockApi';
+import { mockExamRequest, readManagedResume } from './managedMockApi';
 import { useMockScores } from './score-history/useMockScores';
 import { notifyLearningActivity } from '../shared/analytics/learningActivity';
 import { MockActionToast } from './MockReportIssueModal';
@@ -175,7 +175,7 @@ export default function PortalMockTestsPage({
 }) {
   const location = useLocation();
   const navigate = useNavigate();
-  const { portalMode, setPortalMode, portalDarkMode: darkMode } = usePortal();
+  const { portalMode, setPortalMode, portalDarkMode: darkMode, setPortalDarkMode, appearanceLocked } = usePortal();
   const isCoreMode = portalMode === 'core' || syncCoreMode;
   const activeTrack = isCoreMode ? 'core' : 'academic';
 
@@ -226,6 +226,7 @@ export default function PortalMockTestsPage({
   const [access, setAccess] = useState(null);
   const [accessError, setAccessError] = useState(false);
   const [managedExam, setManagedExam] = useState(null);
+  const catalogScroll = useRef(0);
   const [startingMockId, setStartingMockId] = useState(null);
   const mockStartRequest = useRef(null);
   const [toastMsg, setToastMsg] = useState('');
@@ -252,6 +253,7 @@ export default function PortalMockTestsPage({
   );
 
   useEffect(() => () => mockStartRequest.current?.abort(), [activeTrack, mode, topTab]);
+  useEffect(() => setManagedExam(null), [activeTrack, mode, topTab]);
 
   useEffect(() => {
     const request = new AbortController();
@@ -423,49 +425,25 @@ export default function PortalMockTestsPage({
     setAttemptsStore((prev) => ({ ...prev, [activeTrack]: next }));
   };
 
-  async function openMock(testItem) {
+  async function openCustomMock(testItem) {
     if (mockStartRequest.current || !canOpenMock(testItem)) return;
-    const saved = testItem.isManaged ? readManagedResume(activeTrack) : null;
-    if (saved?.id && saved.item?.id === testItem.id && hasUnlockedMock(testItem.id)) {
-      setManagedExam({ item: testItem, resume: saved });
-      return;
-    }
-
     const request = new AbortController();
     const userId = getStoredUser()?.id;
     const isCurrent = () => !request.signal.aborted && getStoredUser()?.id === userId;
-    let key;
     mockStartRequest.current = request;
     setStartingMockId(testItem.id);
     try {
-      if (testItem.isManaged) {
-        const pending = readManagedStart(activeTrack) ?? (saved?.id ? null : saved);
-        const pendingKey = pending?.item?.id === testItem.id && pending.item.version === testItem.version ? pending.key : null;
-        key = pendingKey ?? crypto.randomUUID();
-        writeManagedStart(activeTrack, { item: testItem, key });
-        const run = await mockExamRequest('/runs', {
-          method: 'POST', body: { code: testItem.id, version: testItem.version, key }, signal: request.signal,
-        });
-        if (!isCurrent()) return;
-        writeManagedResume(activeTrack, { item: testItem, key, id: run.id });
-        if (readManagedStart(activeTrack)?.key === key) writeManagedStart(activeTrack, null);
-        setManagedExam({ item: testItem, initialRun: run });
-      } else {
-        const session = inProgressSession?.testId === testItem.id ? inProgressSession : createMockSession(testItem, isCoreMode);
-        const updatedAccess = await mockExamRequest('/custom/unlock', {
-          method: 'POST', body: { id: testItem.id, track: activeTrack }, signal: request.signal,
-        });
-        if (!isCurrent()) return;
-        setAccess(updatedAccess);
-        saveInProgressMock(activeTrack, session);
-        setInProgressStore((prev) => ({ ...prev, [activeTrack]: session }));
-        setActiveExamSession(session);
-      }
+      const session = inProgressSession?.testId === testItem.id ? inProgressSession : createMockSession(testItem, isCoreMode);
+      const updatedAccess = await mockExamRequest('/custom/unlock', {
+        method: 'POST', body: { id: testItem.id, track: activeTrack }, signal: request.signal,
+      });
+      if (!isCurrent()) return;
+      setAccess(updatedAccess);
+      saveInProgressMock(activeTrack, session);
+      setInProgressStore((prev) => ({ ...prev, [activeTrack]: session }));
+      setActiveExamSession(session);
     } catch (error) {
       if (!isCurrent()) return;
-      if (key && [400, 403, 404, 409].includes(error.status) && readManagedStart(activeTrack)?.key === key) {
-        writeManagedStart(activeTrack, null);
-      }
       if ([403, 404, 409].includes(error.status)) refreshCatalog((value) => value + 1);
       notify.error(error.message);
     } finally {
@@ -476,13 +454,29 @@ export default function PortalMockTestsPage({
     }
   }
 
+  function openPublishedExam(item, resume) {
+    catalogScroll.current = window.scrollY;
+    setManagedExam({ item, resume });
+  }
+
+  function closePublishedExam() {
+    setManagedExam(null);
+    refreshCatalog((value) => value + 1);
+    requestAnimationFrame(() => window.scrollTo({ top: catalogScroll.current, behavior: 'instant' }));
+  }
+
   const handleRequestStartTest = (testItem) => {
     if (mockStartRequest.current || !canOpenMock(testItem)) return;
-    if (!testItem.isManaged && inProgressSession && inProgressSession.testId !== testItem.id) {
+    if (testItem.isManaged) {
+      const resume = managedResume?.id && managedResume.item?.id === testItem.id && hasUnlockedMock(testItem.id) ? managedResume : null;
+      openPublishedExam(testItem, resume);
+      return;
+    }
+    if (inProgressSession && inProgressSession.testId !== testItem.id) {
       setPendingNewTestItem(testItem);
       return;
     }
-    openMock(testItem);
+    openCustomMock(testItem);
   };
 
   const handleManagedReport = useCallback(() => notifyLearningActivity(), []);
@@ -532,6 +526,13 @@ export default function PortalMockTestsPage({
       onDelete={!item.isFree && !item.isManaged ? (mock) => setPendingDeleteMock({ item: mock, track: activeTrack }) : undefined}
       checkingAccess={!item.isFree && checkingAccess} buyHref={needsPurchase ? purchaseHref : undefined}
       discountHref={needsPurchase ? discountHref : undefined} />;
+  }
+
+  if (topTab === 'mock-test' && managedExam) {
+    return <PublishedMockExam key={managedExam.item.id} track={activeTrack}
+      item={managedExam.item} resume={managedExam.resume} darkMode={darkMode} viewScoreRoute={dataset.routes.viewScore}
+      onThemeChange={appearanceLocked ? undefined : () => setPortalDarkMode((previous) => !previous)}
+      onReport={handleManagedReport} onClose={closePublishedExam} />;
   }
 
   return (
@@ -627,7 +628,7 @@ export default function PortalMockTestsPage({
             )}
 
             {managedResume?.id && managedResume.item && hasUnlockedMock(managedResume.item.id) && !visibleRows.some(({ id }) => id === managedResume.item.id) &&
-              <button type="button" disabled={startingMockId !== null} onClick={() => setManagedExam({ item: managedResume.item, resume: managedResume })}
+              <button type="button" disabled={startingMockId !== null} onClick={() => openPublishedExam(managedResume.item, managedResume)}
               className={`inline-flex min-h-11 items-center gap-2 rounded-xl border border-theme-primary/35 bg-theme-primary/10 px-4 text-sm font-semibold disabled:opacity-55 ${mockCatalogInk}`}>
               <RotateCcw aria-hidden="true" className="size-4" /> Open saved mock · {managedResume.item.title}
             </button>}
@@ -802,7 +803,7 @@ export default function PortalMockTestsPage({
           pendingTitle={pendingNewTestItem.title}
           onConfirmYes={() => {
             setPendingNewTestItem(null);
-            openMock(pendingNewTestItem);
+            openCustomMock(pendingNewTestItem);
           }}
           onCancelNo={() => setPendingNewTestItem(null)}
         />
@@ -818,10 +819,6 @@ export default function PortalMockTestsPage({
         onCancel={() => setPendingDeleteAttempt(null)}
         onConfirm={handleDeleteAttempt}
       />
-
-      {managedExam && <PublishedMockExam key={managedExam.item.id} track={activeTrack}
-        item={managedExam.item} resume={managedExam.resume} initialRun={managedExam.initialRun} darkMode={darkMode} viewScoreRoute={dataset.routes.viewScore}
-        onReport={handleManagedReport} onClose={() => { setManagedExam(null); refreshCatalog((value) => value + 1); }} />}
 
       {activeExamSession && isCustomMockId(activeExamSession.testId, activeTrack) && hasUnlockedMock(activeExamSession.testId) && (
         <MockTestExamShell
