@@ -1,10 +1,21 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import { isCustomMockId } from '../../shared/customMockId.js';
 import { getMockTestPlan, MOCK_SKILL_CODES } from '../../shared/mockTestPlans.js';
 import { getScoringRule } from '../../shared/scoring/index.js';
 import { buildManagedMockReport, publicMockQuestion, staffMockQuestionPreview } from './mockExamContent.js';
 
 const taskKeys = (plan) => plan.sections.flatMap(({ skill, tasks }) => tasks.map(({ taskSlug }) => `${skill}/${taskSlug}`));
+
+test('custom voucher unlock accepts current and legacy mock IDs on the selected track', () => {
+  const uuid = '9b155f40-4974-4f8a-aefe-074de6ae6f4c';
+  assert(isCustomMockId(`academic-custom-${uuid}`, 'academic'));
+  assert(isCustomMockId('core-custom-1798600000000', 'core'));
+  assert(!isCustomMockId(`academic-custom-${uuid}`, 'core'));
+  assert(!isCustomMockId(`apex-mock-${uuid}`, 'academic'));
+  assert(!isCustomMockId('academic-custom-unknown', 'academic'));
+  assert(!isCustomMockId('', undefined));
+});
 
 test('sectional plans include every contributing task, and timed plans stay in the selected module', () => {
   for (const track of ['core', 'academic']) {

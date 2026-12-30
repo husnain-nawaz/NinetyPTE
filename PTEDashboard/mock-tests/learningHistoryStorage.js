@@ -42,15 +42,22 @@ export function localMockKey(key) {
   return scoped;
 }
 
-export function readMockLearningLists(key, timestamp) {
+export function readMockLearningLists(key, timestamp, { preserveUndated = false } = {}) {
   try {
     const list = JSON.parse(localStorage.getItem(key) || '[]');
-    const { hiddenThrough, discardThrough } = learningHistoryBoundaries(getStoredUser()?.learningHistory);
-    const retained = Array.isArray(list) ? list.filter(item => timestamp(item) > discardThrough) : [];
+    const history = getStoredUser()?.learningHistory;
+    const { hiddenThrough, discardThrough } = learningHistoryBoundaries(history);
+    const keepUndated = preserveUndated && !Date.parse(history?.purgedThrough);
+    const date = (item) => {
+      const time = timestamp(item);
+      // A saved mock without a date may predate a recoverable reset.
+      return !Number.isFinite(time) && keepUndated ? hiddenThrough || Infinity : time;
+    };
+    const retained = Array.isArray(list) ? list.filter(item => date(item) > discardThrough) : [];
     if (Array.isArray(list) && list.length !== retained.length) localStorage.setItem(key, JSON.stringify(retained));
     return {
-      visible: retained.filter(item => timestamp(item) > hiddenThrough),
-      hidden: retained.filter(item => timestamp(item) <= hiddenThrough),
+      visible: retained.filter(item => date(item) > hiddenThrough),
+      hidden: retained.filter(item => date(item) <= hiddenThrough),
     };
   } catch {
     return { visible: [], hidden: [] };

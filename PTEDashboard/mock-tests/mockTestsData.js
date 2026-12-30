@@ -106,7 +106,13 @@ const BOOKMARKS_KEY = 'ninetypte_mock_bookmarks_v1';
 const ATTEMPTS_KEY_PREFIX = 'ninetypte_mock_attempts_v1_';
 const CUSTOM_TESTS_KEY_PREFIX = 'ninetypte_custom_mocks_v1_';
 const attemptDate = attempt => Date.parse(attempt.startedAt || attempt.completedAt);
-const customDate = mock => Number(String(mock.id).split('-').at(-1));
+export function customMockCreatedAt(mock) {
+  const saved = Date.parse(mock?.createdAt);
+  if (Number.isFinite(saved)) return saved;
+  return Number(/-custom-(\d{13})$/.exec(mock?.id)?.[1]);
+}
+
+const customMockLists = (key) => readMockLearningLists(key, customMockCreatedAt, { preserveUndated: true });
 
 export function readMockBookmarks() {
   try {
@@ -148,12 +154,12 @@ export function appendMockAttempt(track, attempt) {
 }
 
 export function readCustomMocks(track) {
-  return readMockLearningLists(localMockKey(`${CUSTOM_TESTS_KEY_PREFIX}${track}`), customDate).visible;
+  return customMockLists(localMockKey(`${CUSTOM_TESTS_KEY_PREFIX}${track}`)).visible;
 }
 
 export function appendCustomMock(track, mockItem) {
   const key = localMockKey(`${CUSTOM_TESTS_KEY_PREFIX}${track}`);
-  const { visible, hidden } = readMockLearningLists(key, customDate);
+  const { visible, hidden } = customMockLists(key);
   const next = [mockItem, ...visible];
   localStorage.setItem(key, JSON.stringify([...next, ...hidden]));
   return next;
@@ -161,7 +167,7 @@ export function appendCustomMock(track, mockItem) {
 
 export function deleteCustomMock(track, mockId) {
   const key = localMockKey(`${CUSTOM_TESTS_KEY_PREFIX}${track}`);
-  const { visible, hidden } = readMockLearningLists(key, customDate);
+  const { visible, hidden } = customMockLists(key);
   const next = visible.filter((item) => item.id !== mockId);
   localStorage.setItem(key, JSON.stringify([...next, ...hidden]));
   return next;

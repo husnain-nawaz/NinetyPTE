@@ -87,7 +87,7 @@ function VoucherList({ type }) {
       <div className="min-w-0 flex-1 basis-52">
         <h2 className="text-base font-extrabold tracking-tight sm:text-lg">{pearson ? 'Pearson requests' : 'Mock test vouchers'}</h2>
         <p className="mt-1 max-w-120 text-sm text-slate-700 dark:text-zinc-300">{pearson ? 'Track your request and find your exam booking code.'
-          : 'Starting a new mock uses one voucher. Retaking the same mock keeps the original allocation.'}</p>
+          : 'One voucher unlocks a Full, Sectional, Timed Sectional, or Create Your Own mock. Resume or retake that mock using the same allocation.'}</p>
       </div>
       <Link to={pearson ? '/book-exam' : `${base}/mock-test/mock-test-list`} className={`${actionClass} bg-[#0b4a7b] text-white hover:bg-[#08375c]`}>
         {pearson ? 'Get Pearson voucher' : 'Open mock tests'}<ArrowRight aria-hidden="true" className="size-4" />

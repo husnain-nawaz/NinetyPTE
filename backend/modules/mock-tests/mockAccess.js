@@ -3,6 +3,7 @@ import { hasMockCatalogPermission } from '../../shared/dashboardPermissions.js';
 import { withDashboardPermissions } from '../roles/roles.model.js';
 import { readPremiumAccounts } from '../billing/premiumAccess.model.js';
 import { lockDiscountAccount } from '../discounts/discountUsage.model.js';
+import { saveLearningChange } from '../learning-data/learningDataReset.js';
 import { getMockVoucherSource, readUsableMockVouchers, redeemMockVoucher } from '../vouchers/mockVouchers.model.js';
 
 const required = () => Object.assign(new Error('A paid plan or an available mock test voucher is required.'), { statusCode: 403 });
@@ -15,8 +16,8 @@ async function hasSubscription(manager, userId) {
   return Boolean((await readPremiumAccounts([userId], manager)).get(Number(userId)).subscription);
 }
 
-export async function getMockAccess(user) {
-  if (await hasStaffMockAccess(user)) return { staffAccess: true, subscription: false, credits: 0, unlockedCodes: [] };
+async function readMockAccess(user, staffAccess) {
+  if (staffAccess) return { staffAccess: true, subscription: false, credits: 0, unlockedCodes: [] };
   const source = await getMockVoucherSource();
   const subscription = await hasSubscription(source.manager, user.id);
   if (subscription) return { subscription, credits: 0, unlockedCodes: [] };
@@ -25,13 +26,28 @@ export async function getMockAccess(user) {
   return { subscription, credits: vouchers.filter(({ blueprint_code }) => !blueprint_code).length, unlockedCodes };
 }
 
+export async function getMockAccess(user) {
+  return readMockAccess(user, await hasStaffMockAccess(user));
+}
+
 export async function assertOpenedMockAccess(user, code) {
   const { staffAccess, subscription, unlockedCodes } = await getMockAccess(user);
   if (!staffAccess && !subscription && !unlockedCodes.includes(code)) throw required();
 }
 
+export async function unlockCustomMock(user, code, startedAt) {
+  // Resolve roles before acquiring the learning lock, which holds an auth-pool connection.
+  const staffAccess = await hasStaffMockAccess(user);
+  await saveLearningChange(user.id, startedAt, () => startWithAccess(user, code, () => {}, staffAccess));
+  return readMockAccess(user, staffAccess);
+}
+
 export async function withMockStartAccess(user, code, start) {
-  if (await hasStaffMockAccess(user)) return start();
+  return startWithAccess(user, code, start, await hasStaffMockAccess(user));
+}
+
+async function startWithAccess(user, code, start, staffAccess) {
+  if (staffAccess) return start();
   const source = await getMockVoucherSource();
   return source.transaction('READ COMMITTED', async (manager) => {
     await lockDiscountAccount(manager, accountKeyFromNumber(user.accountNumber) ?? user.id);

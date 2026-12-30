@@ -1,11 +1,12 @@
 import { Router } from 'express';
 import { asyncHandler, sendError, sendSuccess } from '../../shared/apiResponse.js';
+import { isCustomMockId } from '../../shared/customMockId.js';
 import { hasDashboardPermission, MOCK_CATALOG_PERMISSIONS } from '../../shared/dashboardPermissions.js';
 import { requireDashboardPermission, requireStudentPortal, requireSuperAdmin } from '../auth/auth.middleware.js';
 import { requireLiveLearning } from '../learning-data/learningDataAccess.js';
 import { saveLearningChange } from '../learning-data/learningDataReset.js';
 import { listPublishedMocks } from './mockTestDrafts.model.js';
-import { getMockAccess } from './mockAccess.js';
+import { getMockAccess, unlockCustomMock } from './mockAccess.js';
 import draftRouter from './mockTestDrafts.routes.js';
 import runRouter from './mockExamRuns.routes.js';
 import {
@@ -24,6 +25,12 @@ mockTestsRouter.use('/runs', runRouter);
 mockTestsRouter.get('/access', requireStudentPortal, asyncHandler(async (req, res) => {
   res.set('Cache-Control', 'private, no-store');
   return sendSuccess(res, await getMockAccess(req.user));
+}));
+mockTestsRouter.post('/custom/unlock', requireStudentPortal, requireLiveLearning, asyncHandler(async (req, res) => {
+  const { id, track } = req.body ?? {};
+  if (!isCustomMockId(id, track)) return sendError(res, 'Choose a custom mock test.');
+  const access = await unlockCustomMock(req.user, id, req.learningStartedAt);
+  return sendSuccess(res, access);
 }));
 mockTestsRouter.get('/catalog', asyncHandler(async (req, res) => {
   const { track } = req.query;
